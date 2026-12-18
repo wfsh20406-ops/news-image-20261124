@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>幽暗森林：螢燈與光種</title>
+<meta name="claude:search" content="3D 動作探索遊戲：在被暗霧吞沒的幽暗森林裡，提著螢燈、揮劍打倒暗影生物、擊碎螢光水晶、收集螢火蟲來累積螢光，再到暗霧邊緣種下光種，點亮隨機生成、與原有地圖無縫接合的新區域。寫實的夜晚森林光影，大頭短手的可愛角色，附小地圖探索器與大地圖。類似開放世界冒險、roguelite 探索、迷霧地圖擴張的遊戲。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--gold:#f3c96b;--leaf:#c8ff7a;--cyan:#8ff3dc;--ink:#eef0e4;--dim:#a9b3a6;--panel:rgba(8,12,13,.66);--line:rgba(243,201,107,.24);--serif:"Noto Serif TC","Songti TC",serif;--sans:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#070b0c;color:var(--ink);font:16px/1.55 var(--sans);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 7px;border-radius:7px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);border-bottom-width:3px;font:700 13px/1 var(--sans);color:#fff}
+
+/* 載入中 */
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#070b0c;z-index:50;transition:opacity .8s}
+#loading.done{opacity:0;pointer-events:none}
+#loading p{margin:0;font:600 18px var(--serif);color:var(--gold);letter-spacing:.08em;text-align:center}
+#loading small{display:block;margin-top:8px;font:13px var(--sans);color:var(--dim);letter-spacing:0}
+.lamp{width:18px;height:18px;margin:0 auto 18px;border-radius:50%;background:radial-gradient(circle,#fff4d0,#ffb54a 45%,transparent 72%);box-shadow:0 0 40px 14px rgba(255,170,70,.35);animation:flick 1.6s ease-in-out infinite}
+@keyframes flick{50%{opacity:.6;transform:scale(.85)}}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s}
+body[data-state=play] #hud,body[data-state=dead] #hud{opacity:1}
+#stat{position:absolute;left:18px;top:16px;display:grid;gap:8px}
+#hearts{display:flex;flex-wrap:wrap;gap:3px;max-width:290px}
+#hearts.hit{animation:shake .35s}
+#hearts.low .full .fg{animation:beat .8s infinite}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@keyframes beat{50%{opacity:.55}}
+.heart svg{width:27px;height:25px;display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))}
+.heart .bg{fill:rgba(10,8,12,.6);stroke:rgba(255,255,255,.4);stroke-width:1.4}
+.heart .fg,.heart .half{fill:#ff5d6c;display:none}
+.heart.full .fg,.heart.halfh .half{display:block}
+#energy{display:flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;border-radius:999px;background:var(--panel);border:1px solid var(--line);width:max-content}
+.orb{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 36% 34%,#fbffe2,#c8ff7a 38%,#4d8a16 78%);box-shadow:0 0 16px 3px rgba(200,255,122,.45)}
+#energyN{font:700 22px/1 var(--sans);color:var(--leaf);min-width:2ch;font-variant-numeric:tabular-nums}
+#energy span:last-child{font-size:13px;color:var(--dim)}
+#nextCost{font-size:13px;color:var(--dim);padding-left:6px;text-shadow:0 1px 3px #000}
+#gain{position:absolute;left:150px;top:46px;font:700 18px var(--sans);color:var(--leaf);opacity:0;text-shadow:0 0 10px rgba(200,255,122,.7)}
+#gain.show{animation:gain 1.1s ease-out}
+@keyframes gain{0%{opacity:0;transform:translateY(6px)}15%{opacity:1}100%{opacity:0;transform:translateY(-18px)}}
+#mm{position:absolute;right:18px;top:16px;display:grid;justify-items:center;gap:6px}
+#miniWrap{width:176px;height:176px;border-radius:50%;overflow:hidden;border:2px solid rgba(243,201,107,.55);box-shadow:0 0 0 5px rgba(8,12,13,.55),0 6px 24px rgba(0,0,0,.6)}
+#mini{width:100%;height:100%;display:block}
+#place{font:600 14px var(--serif);color:var(--ink);padding:3px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#prompt{position:absolute;left:50%;bottom:34px;transform:translate(-50%,12px);display:flex;align-items:center;gap:14px;padding:10px 18px 10px 12px;border-radius:14px;background:var(--panel);border:1px solid var(--line);opacity:0;transition:.25s;max-width:calc(100vw - 32px)}
+#prompt.show{opacity:1;transform:translate(-50%,0)}
+#prompt span{display:grid;font-size:15px}
+#prompt b{color:#fff;margin:0 3px}
+#prompt small{font-size:12px;color:var(--dim)}
+#prompt em{font:700 20px var(--sans);font-style:normal;white-space:nowrap}
+#prompt.ok{border-color:rgba(200,255,122,.55);box-shadow:0 0 24px rgba(200,255,122,.18)}
+#prompt.ok em{color:var(--leaf)}
+#prompt.no em{color:#ff8f8f}
+#banner{position:absolute;left:0;right:0;top:22%;text-align:center;opacity:0;padding:0 16px}
+#banner.show{animation:banner 3.2s ease-in-out forwards}
+#bannerT{font:900 clamp(30px,5vw,48px)/1.1 var(--serif);color:#fff6dc;text-shadow:0 0 22px rgba(243,201,107,.55),0 2px 4px #000;letter-spacing:.06em}
+#bannerS{margin-top:10px;font-size:15px;color:var(--gold);text-shadow:0 1px 3px #000}
+@keyframes banner{0%{opacity:0;transform:translateY(10px)}12%,78%{opacity:1;transform:none}100%{opacity:0}}
+#toast{position:absolute;left:50%;top:18px;transform:translate(-50%,-10px);max-width:min(560px,calc(100vw - 420px));padding:9px 16px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:14px;opacity:0;transition:.3s;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#hint{position:absolute;left:18px;bottom:16px;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--dim);max-width:520px;animation:fade 1s 28s forwards}
+#hint span{display:flex;align-items:center;gap:6px}
+#hint kbd{height:22px;min-width:22px;font-size:11px;border-bottom-width:2px}
+@keyframes fade{to{opacity:0}}
+#prompt.show~#hint{opacity:0;transition:opacity .2s}
+
+/* 疊層畫面 */
+.screen{position:fixed;inset:0;display:none;z-index:10;overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
+.screen.show{display:grid}
+#title{background:linear-gradient(90deg,rgba(4,7,8,.92) 0%,rgba(4,7,8,.7) 38%,rgba(4,7,8,0) 70%),linear-gradient(0deg,rgba(4,7,8,.7),transparent 40%);background-attachment:fixed;align-content:safe center;padding:32px clamp(20px,6vw,80px)}
+#title .in{max-width:520px}
+#title h1{margin:0;font:900 clamp(42px,7vw,76px)/1.04 var(--serif);color:#fff6dc;letter-spacing:.08em;text-shadow:0 0 40px rgba(243,201,107,.35)}
+#title h2{margin:8px 0 0;font:600 clamp(18px,2.4vw,24px)/1.3 var(--serif);color:var(--gold);letter-spacing:.3em}
+#title p{color:#cfd6cc;max-width:440px;margin:20px 0 26px}
+.btns{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{min-height:46px;padding:0 24px;border-radius:999px;font-weight:700;font-size:16px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);transition:.15s}
+.btn:hover{background:rgba(255,255,255,.14)}
+.btn.main{background:var(--gold);color:#201606;border-color:var(--gold);box-shadow:0 0 28px rgba(243,201,107,.35)}
+.btn.main:hover{background:#ffd98a}
+#contInfo{display:block;width:100%;font-size:13px;color:var(--dim)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:9px 14px;align-items:center;margin-top:30px;font-size:14px;color:#cfd6cc}
+.keys>div{display:flex;gap:5px;justify-content:flex-end}
+.tips{margin:22px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:13.5px;color:var(--dim)}
+.tips li::before{content:"✦ ";color:var(--leaf)}
+body.touch .keys{display:none}
+.touchonly{display:none}
+body.touch .touchonly{display:block;font-size:14px;color:#cfd6cc;margin:22px 0 0}
+#pause,#deathScr,#mapView{background:rgba(4,7,8,.72);place-items:safe center;padding:20px}
+.card{width:min(560px,100%);padding:28px;border-radius:20px;background:rgba(12,17,18,.92);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.6);max-height:calc(100vh - 40px);overflow:auto}
+.card h3{margin:0 0 6px;font:900 34px/1.1 var(--serif);color:#fff6dc;letter-spacing:.06em}
+.card .meta{font-size:13px;color:var(--dim);margin:0 0 20px}
+.card .keys{margin-top:22px}
+#deathScr .card{text-align:center}
+#deathScr p{color:#cfd6cc}
+#mapView{grid-template-rows:auto 1fr;justify-items:stretch;align-items:stretch;gap:12px}
+#mapView header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#mapView h3{margin:0;font:900 28px var(--serif);color:#fff6dc}
+#mapView header span{font-size:13px;color:var(--dim)}
+#bigmap{width:100%;height:100%;border-radius:16px;border:1px solid var(--line);background:#07060b}
+
+/* 觸控 */
+#touch{display:none;position:fixed;inset:0;z-index:5}
+body.touch[data-state=play] #touch{display:block}
+body.touch #hint{display:none}
+#tzL{position:absolute;left:0;bottom:0;width:45%;height:70%}
+#tzR{position:absolute;right:0;top:0;width:55%;height:100%}
+#stick{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);opacity:0;pointer-events:none}
+#stick.on{opacity:1}
+#knob{position:absolute;left:30px;top:30px;width:50px;height:50px;border-radius:50%;background:rgba(243,201,107,.6)}
+.tb{position:absolute;display:grid;place-items:center;border-radius:50%;background:rgba(8,12,13,.55);border:2px solid rgba(255,255,255,.28);font:700 14px var(--sans);color:#fff;width:62px;height:62px}
+.tb.on{background:rgba(243,201,107,.5)}
+.tb[data-btn=tAtk]{right:26px;bottom:34px;width:84px;height:84px;font-size:17px;border-color:rgba(243,201,107,.7)}
+.tb[data-btn=tJump]{right:124px;bottom:26px}
+.tb[data-btn=tDash]{right:34px;bottom:134px}
+.tb[data-btn=tUse]{right:118px;bottom:112px;border-color:rgba(200,255,122,.7)}
+.tb[data-btn=tMap],.tb[data-btn=tPause]{width:46px;height:46px;font-size:12px;top:212px}
+.tb[data-btn=tMap]{right:76px}.tb[data-btn=tPause]{right:20px}
+
+@media (max-height:520px){
+  #title h1{font-size:40px} #title p{margin:12px 0 16px} .keys{margin-top:18px} .tips{display:none}
+  #miniWrap{width:110px;height:110px}
+}
+@media (max-width:700px){
+  #miniWrap{width:118px;height:118px}
+  #mm{right:12px;top:12px}
+  .tb[data-btn=tMap],.tb[data-btn=tPause]{top:162px}
+  #stat{left:12px;top:12px}
+  .heart svg{width:22px;height:20px}
+  #toast{max-width:calc(100vw - 32px);top:auto;bottom:150px}
+  body.touch #toast{bottom:220px}
+  #banner{top:30%}
+  #title{background:linear-gradient(0deg,rgba(4,7,8,.95) 0%,rgba(4,7,8,.75) 55%,rgba(4,7,8,.2) 100%);align-content:safe end}
+  #prompt{bottom:180px}
+  body.touch #prompt{bottom:auto;top:44%}
+}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}
+</style>
+</head>
+<body data-state="loading">
+<canvas id="game" tabindex="0"></canvas>
+
+<div id="loading"><div><div class="lamp"></div><p>正在喚醒森林……<small id="loadMsg">載入 3D 引擎中</small></p></div></div>
+
+<div id="hud">
+  <div id="stat">
+    <div id="hearts"></div>
+    <div id="energy"><span class="orb"></span><b id="energyN">0</b><span>螢光</span></div>
+    <div id="nextCost"></div>
+  </div>
+  <div id="gain"></div>
+  <div id="mm"><div id="miniWrap"><canvas id="mini"></canvas></div><div id="place">光之心・古樹空地</div></div>
+  <div id="prompt"></div>
+  <div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
+  <div id="toast"></div>
+  <div id="hint">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動</span>
+    <span><kbd>左鍵</kbd>或<kbd>J</kbd>揮劍</span>
+    <span><kbd>空白</kbd>跳躍</span>
+    <span><kbd>Shift</kbd>翻滾</span>
+    <span><kbd>E</kbd>種光種</span>
+    <span><kbd>M</kbd>地圖</span>
+    <span><kbd>Esc</kbd>暫停</span>
+  </div>
+</div>
+
+<div id="touch">
+  <div id="tzR"></div>
+  <div id="tzL"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <button class="tb" data-btn="tAtk">揮劍</button>
+  <button class="tb" data-btn="tJump">跳</button>
+  <button class="tb" data-btn="tDash">翻滾</button>
+  <button class="tb" data-btn="tUse">光種</button>
+  <button class="tb" data-btn="tMap">地圖</button>
+  <button class="tb" data-btn="tPause">暫停</button>
+</div>
+
+<section id="title" class="screen">
+  <div class="in">
+    <h1>幽暗森林</h1>
+    <h2>螢燈與光種</h2>
+    <p>古樹之外的森林全被暗霧吞沒。提著螢燈、揮劍收集螢光，在暗霧邊緣種下光種——每點亮一塊，森林就會長出一片從沒有人見過的新土地。</p>
+    <div class="btns">
+      <button id="contBtn" class="btn main" hidden>繼續旅程</button>
+      <button id="newBtn" class="btn">新的森林</button>
+      <span id="contInfo"></span>
+    </div>
+    <div class="keys">
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>移動（滑鼠轉視角，點一下畫面可鎖定游標）</span>
+      <div><kbd>左鍵</kbd><kbd>J</kbd></div><span>揮劍，連按三下最後一擊是迴旋斬</span>
+      <div><kbd>空白</kbd><kbd>Shift</kbd></div><span>跳躍、翻滾閃避（翻滾時不會受傷）</span>
+      <div><kbd>E</kbd></div><span>在暗霧邊緣種下光種，點亮新區域</span>
+      <div><kbd>M</kbd><kbd>Esc</kbd></div><span>探索地圖、暫停</span>
+    </div>
+    <p class="touchonly">左半邊拖曳移動，右半邊拖曳轉視角；右下角按鈕揮劍、跳、翻滾與種下光種。</p>
+    <ul class="tips">
+      <li>打倒暗影生物、擊碎藍色水晶、穿過螢火蟲群都能得到螢光</li>
+      <li>暗靈丟出的紫色暗球，用劍可以打回去</li>
+      <li>站在光樹旁會慢慢回復生命，倒下時會在最近的光樹甦醒</li>
+    </ul>
+  </div>
+</section>
+
+<section id="pause" class="screen">
+  <div class="card">
+    <h3>暫停</h3>
+    <p class="meta" id="pStats"></p>
+    <div class="btns">
+      <button id="resumeBtn" class="btn main">回到森林</button>
+      <button id="muteBtn" class="btn">音效：開</button>
+      <button id="qBtn" class="btn">畫質：高</button>
+      <button id="titleBtn" class="btn">回標題</button>
+    </div>
+    <div class="keys">
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>移動，滑鼠或拖曳轉視角，滾輪拉近拉遠</span>
+      <div><kbd>左鍵</kbd><kbd>J</kbd></div><span>揮劍（三段連擊）</span>
+      <div><kbd>右鍵</kbd><kbd>Shift</kbd></div><span>翻滾閃避</span>
+      <div><kbd>E</kbd></div><span>種下光種</span>
+    </div>
+    <p class="meta" style="margin:18px 0 0">世界種子 <b id="seedTxt"></b>　·　進度會自動存在這個瀏覽器裡</p>
+  </div>
+</section>
+
+<section id="mapView" class="screen">
+  <header><div><h3>探索地圖</h3><span>虛線格是暗霧中的區域：探索器能感應到裡面的地形，數字是點亮所需的螢光。</span></div><button id="mapClose" class="btn">關閉（M）</button></header>
+  <canvas id="bigmap"></canvas>
+</section>
+
+<section id="deathScr" class="screen">
+  <div class="card">
+    <h3>螢燈熄滅了……</h3>
+    <p>光樹記得你。你會在最近的光樹旁甦醒，但會失去四分之一的螢光。</p>
+    <div class="btns" style="justify-content:center"><button id="wakeBtn" class="btn main">在光樹旁甦醒</button></div>
+  </div>
+</section>
+
+<script>
+addEventListener('error', e => { const m = document.getElementById('loadMsg'); if (m && !document.getElementById('loading').classList.contains('done')) m.textContent = '載入失敗：' + (e.message || '請重新整理頁面'); });
+addEventListener('unhandledrejection', e => { const m = document.getElementById('loadMsg'); if (m && !document.getElementById('loading').classList.contains('done')) m.textContent = '載入失敗：' + ((e.reason && e.reason.message) || '請重新整理頁面'); });
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
