@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>幽暗森林：螢燈與光種</title>
-<meta name="claude:search" content="3D 動作探索遊戲：在被暗霧吞沒的幽暗森林裡，提著螢燈、揮劍打倒暗影生物、擊碎螢光水晶、收集螢火蟲來累積螢光，再到暗霧邊緣種下光種，點亮隨機生成、與原有地圖無縫接合的新區域。寫實的夜晚森林光影，大頭短手的可愛角色，附小地圖探索器與大地圖。類似開放世界冒險、roguelite 探索、迷霧地圖擴張的遊戲。">
+<meta name="claude:search" content="3D 動作探索遊戲：在被暗霧吞沒、古木參天的幽暗森林裡，提著螢燈、揮劍打倒暗影生物、擊碎螢光水晶、收集螢火蟲來累積螢光，再到暗霧邊緣種下光種，點亮隨機生成、與原有地圖無縫接合的新區域。寫實的夜晚森林光影，大頭短手的可愛角色，附小地圖探索器與大地圖。類似開放世界冒險、roguelite 探索、迷霧地圖擴張的遊戲。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
@@ -99,6 +99,13 @@ body.touch .touchonly{display:block;font-size:14px;color:#cfd6cc;margin:22px 0 0
 .card h3{margin:0 0 6px;font:900 34px/1.1 var(--serif);color:#fff6dc;letter-spacing:.06em}
 .card .meta{font-size:13px;color:var(--dim);margin:0 0 20px}
 .card .keys{margin-top:22px}
+.opts{display:grid;grid-template-columns:auto 1fr auto;gap:6px 14px;align-items:center;margin-top:18px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1)}
+.opts h4{grid-column:1/-1;margin:0 0 2px;font:700 13px var(--sans);color:var(--gold);letter-spacing:.12em}
+.opts label{font-size:14px;color:#cfd6cc;white-space:nowrap}
+.opts output{font:600 13px var(--sans);color:var(--ink);min-width:4.2em;text-align:right;font-variant-numeric:tabular-nums}
+.opts input[type=range]{width:100%;height:30px;accent-color:var(--gold);touch-action:pan-x;cursor:pointer}
+.opts .row{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.opts .btn{min-height:38px;padding:0 16px;font-size:14px}
 #deathScr .card{text-align:center}
 #deathScr p{color:#cfd6cc}
 #mapView{grid-template-rows:auto 1fr;justify-items:stretch;align-items:stretch;gap:12px}
@@ -138,6 +145,7 @@ body.edge .tb.use.on{transform:scale(.9)}
 .tb.use.poor{--c:#ff9a8a;animation:none}
 @keyframes glow{50%{box-shadow:0 0 30px var(--c),inset 0 0 18px color-mix(in srgb,var(--c) 40%,transparent)}}
 .tb.sm{width:40px;height:40px;top:10px;right:118px}
+.tb.sm.view{--c:#bfe6ff;right:166px}
 .tb.sm svg{width:18px;height:18px}
 #mapHit{position:absolute;right:12px;top:10px;width:96px;height:96px;border-radius:50%;padding:0;color:var(--gold)}
 #mapHit svg{position:absolute;left:-4px;bottom:-2px;width:28px;height:28px;padding:5px;border-radius:50%;background:rgba(8,12,13,.85);border:1px solid var(--line);fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
@@ -161,6 +169,7 @@ body.touch #banner{top:26%}
 @media (min-height:600px) and (min-width:600px){
   body.touch #miniWrap,#mapHit{width:130px;height:130px}
   body.touch .tb.sm{right:152px}
+  body.touch .tb.sm.view{right:200px}
 }
 @media (max-width:600px){
   body.touch #prompt{top:150px}
@@ -207,6 +216,8 @@ body.touch #banner{top:26%}
     <span><kbd>Shift</kbd>翻滾</span>
     <span><kbd>E</kbd>種光種</span>
     <span><kbd>M</kbd>地圖</span>
+    <span><kbd>滾輪</kbd>遠近</span>
+    <span><kbd>V</kbd>切換視角</span>
     <span><kbd>Esc</kbd>暫停</span>
   </div>
 </div>
@@ -217,6 +228,7 @@ body.touch #banner{top:26%}
   <div id="stick"><div id="knob"></div></div>
   <button id="mapHit" data-btn="tMap" aria-label="打開地圖"><svg viewBox="0 0 24 24"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z M9 4v13.5 M15 6.5V20"/></svg></button>
   <button class="tb sm" data-btn="tPause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+  <button class="tb sm view" data-btn="tView" aria-label="切換視角"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <div id="pad">
     <button class="tb use" data-btn="tUse" aria-label="種下光種"><svg viewBox="0 0 24 24"><path d="M12 21v-7.5M12 13.5c0-4.6 3-7.5 8-7.5 0 5-3.2 7.5-8 7.5zM12 15.5c0-3.4-2.3-5.5-6.5-5.5 0 3.8 2.3 5.5 6.5 5.5z"/></svg><span id="useCost">光種</span></button>
     <button class="tb dash" data-btn="tDash" aria-label="翻滾"><i></i><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/></svg><span>翻滾</span></button>
@@ -236,13 +248,14 @@ body.touch #banner{top:26%}
       <span id="contInfo"></span>
     </div>
     <div class="keys">
-      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>移動（滑鼠轉視角，點一下畫面可鎖定游標）</span>
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>移動（滑鼠轉視角、滾輪拉近拉遠，點一下畫面可鎖定游標）</span>
+      <div><kbd>V</kbd><kbd>C</kbd></div><span>切換預設視角（近景／標準／遠景／俯瞰）、鏡頭轉回背後</span>
       <div><kbd>左鍵</kbd><kbd>J</kbd></div><span>揮劍，連按三下最後一擊是迴旋斬</span>
       <div><kbd>空白</kbd><kbd>Shift</kbd></div><span>跳躍、翻滾閃避（翻滾時不會受傷）</span>
       <div><kbd>E</kbd></div><span>在暗霧邊緣種下光種，點亮新區域</span>
       <div><kbd>M</kbd><kbd>Esc</kbd></div><span>探索地圖、暫停</span>
     </div>
-    <p class="touchonly">左半邊拖曳移動，右半邊拖曳轉視角；右下角揮劍、跳、翻滾。走到暗霧邊緣時會出現綠色的「光種」按鈕，點小地圖可以打開大地圖。</p>
+    <p class="touchonly">左半邊拖曳移動；右半邊拖曳轉視角、兩指捏合拉近拉遠、點兩下把鏡頭轉回背後，右上角的眼睛按鈕可切換預設視角。右下角揮劍、跳、翻滾；走到暗霧邊緣時會出現綠色的「光種」按鈕，點小地圖可以打開大地圖。</p>
     <ul class="tips">
       <li>打倒暗影生物、擊碎藍色水晶、穿過螢火蟲群都能得到螢光</li>
       <li>暗靈丟出的紫色暗球，用劍可以打回去</li>
@@ -259,11 +272,20 @@ body.touch #banner{top:26%}
       <button id="resumeBtn" class="btn main">回到森林</button>
       <button id="muteBtn" class="btn">音效：開</button>
       <button id="brBtn" class="btn">亮度：標準</button>
-      <button id="qBtn" class="btn">畫質：高</button>
+      <button id="qBtn" class="btn">畫質：平衡</button>
       <button id="titleBtn" class="btn">回標題</button>
     </div>
+    <div class="opts">
+      <h4>視角</h4>
+      <label for="distR">鏡頭距離</label><input type="range" id="distR" min="2.6" max="16" step="0.1"><output id="distO"></output>
+      <label for="pitchR">鏡頭高度</label><input type="range" id="pitchR" min="-34" max="77" step="1"><output id="pitchO"></output>
+      <label for="fovR">視野寬度</label><input type="range" id="fovR" min="45" max="90" step="1"><output id="fovO"></output>
+      <label for="sensR">轉動靈敏度</label><input type="range" id="sensR" min="0.3" max="2.5" step="0.1"><output id="sensO"></output>
+      <div class="row"><button id="viewBtn" class="btn">預設視角：標準</button><button id="invBtn" class="btn">上下拖曳：一般</button><button id="followBtn" class="btn">自動轉到背後：關</button></div>
+    </div>
     <div class="keys">
-      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>移動，滑鼠或拖曳轉視角，滾輪拉近拉遠</span>
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>移動，滑鼠或拖曳轉視角，滾輪拉近拉遠（觸控：兩指捏合）</span>
+      <div><kbd>V</kbd><kbd>C</kbd></div><span>切換預設視角、鏡頭轉回背後（觸控：右半邊點兩下）</span>
       <div><kbd>左鍵</kbd><kbd>J</kbd></div><span>揮劍（三段連擊）</span>
       <div><kbd>右鍵</kbd><kbd>Shift</kbd></div><span>翻滾閃避</span>
       <div><kbd>E</kbd></div><span>種下光種</span>

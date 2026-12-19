@@ -8,19 +8,33 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { World, CHUNK, MOON_DIR, chunkOf, keyOf, BIOMES, focusU } from './world.js';
 import { Player } from './player.js';
 import { Enemies } from './enemies.js';
-import { Particles, Sfx, timeU, pointScale, fireflyMaterial, fireflyGeometry, mistTexture } from './fx.js';
+import { Particles, Sfx, timeU, pointScale, fireflyMaterial, fireflyGeometry, mistTexture, leafFall } from './fx.js';
+import { TEX } from './textures.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
-import { clamp, damp, lerp } from './util.js';
+import { clamp, damp, dampAngle, lerp } from './util.js';
 
 const $ = id => document.getElementById(id);
-const SAVE_KEY = 'gloomwood-save-v1', PREF_KEY = 'gloomwood-prefs-v1';
+const SAVE_KEY = 'gloomwood-save-v1', PREF_KEY = 'gloomwood-prefs-v2';
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
-const prefs = Object.assign({ quality: matchMedia('(pointer: coarse)').matches ? 0 : 1, muted: false, bright: 1 }, store.get(PREF_KEY) || {});
-const BRIGHT = [{ n: '昏暗', e: 1.05 }, { n: '標準', e: 1.45 }, { n: '明亮', e: 1.9 }];
+const coarse = matchMedia('(pointer: coarse)').matches;
+// 預設視角：距離、俯角
+const VIEWS = [{ n: '近景', d: 4.2, p: 0.05 }, { n: '標準', d: 6.2, p: 0.15 }, { n: '遠景', d: 9.5, p: 0.36 }, { n: '俯瞰', d: 14, p: 0.95 }];
+const QUAL = [{ n: '省電', pr: 1, msaa: 0, shadow: 1024 }, { n: '平衡', pr: 1.5, msaa: 4, shadow: 2048 }, { n: '精緻', pr: 2, msaa: 4, shadow: 2048 }];
+const BRIGHT = [{ n: '昏暗', e: 1.1 }, { n: '標準', e: 1.5 }, { n: '明亮', e: 2.0 }];
+const oldPrefs = store.get('gloomwood-prefs-v1') || {};
+const prefs = Object.assign(
+  { quality: coarse ? 1 : 2, muted: false, bright: 1, view: 1, dist: VIEWS[1].d, pitch: VIEWS[1].p, fov: 64, sens: 1, invert: false, follow: false },
+  'muted' in oldPrefs ? { muted: oldPrefs.muted } : {}, 'bright' in oldPrefs ? { bright: oldPrefs.bright } : {},
+  store.get(PREF_KEY) || {});
+prefs.quality = clamp(prefs.quality | 0, 0, 2); prefs.bright = clamp(prefs.bright | 0, 0, 2);
+const savePrefs = () => store.set(PREF_KEY, prefs);
+// 動態解析度：太卡時自動降低一點解析度（網址加上 ?fixedres 可關閉）
+const DYN = !/[?&]fixedres/.test(location.search);
+const perf = { scale: 1, t: 0, n: 0, acc: 0, last: performance.now() };
 
 /* ---------- 渲染器與場景 ---------- */
 const canvas = $('game');
@@ -29,12 +43,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = BRIGHT[prefs.bright].e;
+TEX.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
-const FOG = new THREE.Color('#15252b');
+const FOG = new THREE.Color('#1b2c31');
 const scene = new THREE.Scene();
 scene.background = FOG.clone();
-scene.fog = new THREE.FogExp2(FOG, 0.021);
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 420);
+scene.fog = new THREE.FogExp2(FOG, 0.025);
+const camera = new THREE.PerspectiveCamera(prefs.fov, 1, 0.1, 420);
 
 // 夜空：漸層、月亮、星星
 const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 16), new THREE.ShaderMaterial({
@@ -55,8 +70,8 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 16), new THREE.Shad
 sky.renderOrder = -1;
 scene.add(sky);
 
-const hemi = new THREE.HemisphereLight('#6d8cba', '#2c2417', 1.45); scene.add(hemi);
-const moon = new THREE.DirectionalLight('#aec5ff', 1.9);
+const hemi = new THREE.HemisphereLight('#84a3cf', '#3a2f1e', 1.8); scene.add(hemi);
+const moon = new THREE.DirectionalLight('#b8cbff', 2.3);
 moon.castShadow = true;
 moon.shadow.camera.left = moon.shadow.camera.bottom = -34; moon.shadow.camera.right = moon.shadow.camera.top = 34;
 moon.shadow.camera.near = 1; moon.shadow.camera.far = 140;
@@ -68,8 +83,9 @@ const pool = [0, 1, 2].map(() => { const l = new THREE.PointLight('#ffcf7a', 0, 
 // 環境螢火蟲與地面薄霧（跟著玩家）
 const ambientFF = new THREE.Points(fireflyGeometry(240, 30, 0.6, 5.5), fireflyMaterial('#cfff8a', 0.15, { wrap: 64 }));
 ambientFF.frustumCulled = false; scene.add(ambientFF);
+const falling = leafFall(prefs.quality ? 170 : 90); scene.add(falling);
 const mists = [];
-for (let i = 0; i < 26; i++) {
+for (let i = 0; i < 14; i++) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistTexture(), color: '#5d7884', transparent: true, opacity: 0.05 + Math.random() * 0.05, depthWrite: false }));
   s.scale.set(16 + Math.random() * 10, 6 + Math.random() * 3, 1);
   s.userData = { ox: (Math.random() - 0.5) * 80, oz: (Math.random() - 0.5) * 80, v: 0.3 + Math.random() * 0.5 };
@@ -101,7 +117,7 @@ const GradeShader = {
 };
 function buildComposer() {
   const w = innerWidth, h = innerHeight;
-  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: prefs.quality ? 4 : 0 });
+  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: QUAL[prefs.quality].msaa });
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.45, 0.85);
@@ -109,16 +125,24 @@ function buildComposer() {
   composer.addPass(new OutputPass());
   grade = new ShaderPass(GradeShader); composer.addPass(grade);
 }
+const basePR = () => Math.min(devicePixelRatio || 1, QUAL[prefs.quality].pr);
 function applyQuality() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, prefs.quality ? 1.75 : 1.4));
-  moon.shadow.mapSize.setScalar(prefs.quality ? 2048 : 1024);
+  const Q = QUAL[prefs.quality];
+  perf.scale = 1;
+  renderer.setPixelRatio(basePR());
+  moon.shadow.mapSize.setScalar(Q.shadow);
   if (moon.shadow.map) { moon.shadow.map.dispose(); moon.shadow.map = null; }
+  if (world) {
+    world.setQuality(prefs.quality);
+    for (const m of [world.A.mat.leaf, world.A.mat.ltLeaves]) { m.alphaToCoverage = Q.msaa > 0; m.needsUpdate = true; }
+  }
+  if (composer) composer.dispose?.();
   buildComposer(); resize();
-  $('qBtn').textContent = prefs.quality ? '畫質：高' : '畫質：省電';
+  $('qBtn').textContent = '畫質：' + Q.n;
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = prefs.fov; camera.updateProjectionMatrix();
   composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
   pointScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
 }
@@ -127,7 +151,7 @@ addEventListener('resize', () => resize());
 /* ---------- 遊戲狀態 ---------- */
 let world = null;
 const G = { state: 'title', seed: 0, unlocks: 0, kills: 0, time: 0, hitstop: 0, shake: 0, hurt: 0, chunkKey: '', spawnT: 0, healT: 0, saveT: 0, lightT: 0, deadT: 0, pending: [] };
-const cam = { yaw: Math.PI * 0.15, pitch: 0.36, dist: 7, target: new THREE.Vector3(0, 1.4, 0) };
+const cam = { yaw: Math.PI * 0.15, pitch: prefs.pitch, dist: prefs.dist, target: new THREE.Vector3(0, 1.4, 0), idle: 0, recenter: false };
 
 const ctx = {
   get world() { return world; }, sfx, fx,
@@ -164,7 +188,9 @@ function attack(a) {
 /* ---------- 世界建立、存讀檔 ---------- */
 function disposeWorld() {
   if (!world) return;
-  const shared = new Set(Object.values(world.A.geo));
+  const shared = new Set();
+  const walk = v => { if (!v) return; if (v.isBufferGeometry) shared.add(v); else if (typeof v === 'object') Object.values(v).forEach(walk); };
+  walk(world.A.geo);
   world.root.traverse(o => {
     if (o.isInstancedMesh) o.dispose();
     if ((o.isMesh || o.isPoints) && !shared.has(o.geometry)) o.geometry.dispose();
@@ -178,6 +204,7 @@ function setupWorld(seed, data) {
   disposeWorld();
   G.seed = seed >>> 0;
   world = new World(scene, G.seed, prefs.quality);
+  for (const m of [world.A.mat.leaf, world.A.mat.ltLeaves]) { const a = QUAL[prefs.quality].msaa > 0; if (m.alphaToCoverage !== a) { m.alphaToCoverage = a; m.needsUpdate = true; } }
   world.generate(0, 0, false);
   if (data) {
     for (const k of data.world.unlocked) { const [cx, cz] = k.split(',').map(Number); world.generate(cx, cz, false); }
@@ -192,7 +219,7 @@ function setupWorld(seed, data) {
   if (!world.walkable(px, pz, 0.4)) player.pos.set(0, world.floor(0, 6.5), 6.5);
   for (const ch of world.chunks.values()) fillChunk(ch, true);
   G.chunkKey = ''; G.pending = [];
-  cam.dist = input.touchMode ? 5.8 : 7; cam.pitch = 0.36;
+  cam.dist = prefs.dist; cam.pitch = prefs.pitch; cam.yaw = Math.PI * 0.15;
   cam.target.set(player.pos.x, player.pos.y + 1.4, player.pos.z);
   $('seedTxt').textContent = String(G.seed);
 }
@@ -216,7 +243,10 @@ function snapshot() {
     unlocks: G.unlocks, kills: G.kills, time: Math.round(G.time), pos: [+player.pos.x.toFixed(2), +player.pos.z.toFixed(2)], state: G.state,
   };
 }
-function save() { const s = snapshot(); if (s && G.state !== 'title') store.set(SAVE_KEY, s); }
+function save() {
+  const s = snapshot(); if (s && G.state !== 'title') store.set(SAVE_KEY, s);
+  if (world && G.state !== 'title') { prefs.dist = +cam.dist.toFixed(2); prefs.pitch = +cam.pitch.toFixed(3); savePrefs(); }
+}
 
 /* ---------- 點亮新區域 ---------- */
 function tryUnlock(f) {
@@ -280,6 +310,7 @@ function setState(s) {
   $('pause').classList.toggle('show', s === 'pause');
   $('mapView').classList.toggle('show', s === 'map');
   if (s === 'map') ui.bigMap(world, player, enemies);
+  if (s === 'pause') { save(); syncViewUI(); }
   $('pStats').textContent = world ? `已點亮 ${world.chunks.size} 個區域　·　打倒 ${G.kills} 隻暗影生物　·　旅程 ${Math.floor(G.time / 60)} 分鐘` : '';
 }
 function startGame(data, fromClick = true) {
@@ -304,10 +335,33 @@ $('mapClose').addEventListener('click', () => { if (fresh()) return; setState('p
 $('mapView').addEventListener('click', e => { if (e.target.id === 'bigmap' && !fresh()) { setState('play'); input.requestLock(true); } });
 $('titleBtn').addEventListener('click', () => { if (fresh()) return; save(); setState('title'); refreshTitle(); });
 $('wakeBtn').addEventListener('click', () => respawn());
-$('muteBtn').addEventListener('click', () => { prefs.muted = !prefs.muted; sfx.setMuted(prefs.muted); store.set(PREF_KEY, prefs); $('muteBtn').textContent = prefs.muted ? '音效：關' : '音效：開'; });
-$('qBtn').addEventListener('click', () => { prefs.quality = prefs.quality ? 0 : 1; store.set(PREF_KEY, prefs); applyQuality(); });
+$('muteBtn').addEventListener('click', () => { prefs.muted = !prefs.muted; sfx.setMuted(prefs.muted); savePrefs(); $('muteBtn').textContent = prefs.muted ? '音效：關' : '音效：開'; });
+$('qBtn').addEventListener('click', () => { prefs.quality = (prefs.quality + 1) % QUAL.length; savePrefs(); applyQuality(); });
+// 暫停選單裡的視角設定
+const rng = (id, get, set, fmt) => {
+  const el = $(id), out = $(id.replace('R', 'O'));
+  const show = () => { out.textContent = fmt(+el.value); };
+  el.addEventListener('input', () => { set(+el.value); show(); });
+  el.addEventListener('change', savePrefs);
+  return () => { el.value = get(); show(); };
+};
+const syncers = [
+  rng('distR', () => cam.dist, v => { cam.dist = prefs.dist = v; }, v => v.toFixed(1) + ' 公尺'),
+  rng('pitchR', () => Math.round(cam.pitch * 57.3), v => { cam.pitch = prefs.pitch = v / 57.3; }, v => v + '°'),
+  rng('fovR', () => prefs.fov, v => { prefs.fov = v; resize(); }, v => v + '°'),
+  rng('sensR', () => prefs.sens, v => { prefs.sens = v; }, v => v.toFixed(1) + '×'),
+];
+function syncViewUI() {
+  syncers.forEach(f => f());
+  $('viewBtn').textContent = '預設視角：' + VIEWS[prefs.view].n;
+  $('invBtn').textContent = '上下拖曳：' + (prefs.invert ? '反轉' : '一般');
+  $('followBtn').textContent = '自動轉到背後：' + (prefs.follow ? '開' : '關');
+}
+$('viewBtn').addEventListener('click', () => cycleView());
+$('invBtn').addEventListener('click', () => { prefs.invert = !prefs.invert; savePrefs(); syncViewUI(); });
+$('followBtn').addEventListener('click', () => { prefs.follow = !prefs.follow; savePrefs(); syncViewUI(); });
 function applyBright() { renderer.toneMappingExposure = BRIGHT[prefs.bright].e; $('brBtn').textContent = '亮度：' + BRIGHT[prefs.bright].n; }
-$('brBtn').addEventListener('click', () => { prefs.bright = (prefs.bright + 1) % BRIGHT.length; store.set(PREF_KEY, prefs); applyBright(); });
+$('brBtn').addEventListener('click', () => { prefs.bright = (prefs.bright + 1) % BRIGHT.length; savePrefs(); applyBright(); });
 applyBright();
 $('muteBtn').textContent = prefs.muted ? '音效：關' : '音效：開';
 input.onUnlock = () => { if (G.state === 'play') setState('pause'); };
@@ -328,6 +382,16 @@ const useBtn = document.querySelector('.tb.use'), useCost = $('useCost'), dashBt
 function loop() {
   requestAnimationFrame(loop);
   let dt = Math.min(clock.getDelta(), 0.05);
+  const now = performance.now(), ms = now - perf.last; perf.last = now;
+  if (DYN && G.state === 'play' && ms < 200) {
+    perf.acc += ms; perf.n++;
+    if (perf.n >= 90) {
+      const avg = perf.acc / perf.n; perf.acc = perf.n = 0;
+      const s0 = perf.scale;
+      if (avg > 26) perf.scale = Math.max(0.6, perf.scale - 0.1); else if (avg < 17.5) perf.scale = Math.min(1, perf.scale + 0.05);
+      if (s0 !== perf.scale) { renderer.setPixelRatio(basePR() * perf.scale); resize(); }
+    }
+  }
   timeU.value += dt;
   const raw = dt;
   if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.08; }
@@ -346,9 +410,17 @@ function loop() {
 
 function step(dt, raw, inp) {
   G.time += raw;
-  // 相機
-  cam.yaw -= inp.lookX * 0.0028; cam.pitch = clamp(cam.pitch + inp.lookY * 0.0022, -0.15, 1.25);
-  cam.dist = clamp(cam.dist + inp.zoom * 0.8, 4, 15);
+  // 相機：拖曳轉動、滾輪／雙指縮放、V 切換預設視角、點兩下轉回背後
+  const looking = inp.lookX || inp.lookY;
+  cam.yaw -= inp.lookX * 0.0028 * prefs.sens;
+  cam.pitch = clamp(cam.pitch + inp.lookY * 0.0022 * prefs.sens * (prefs.invert ? -1 : 1), -0.6, 1.35);
+  if (inp.zoom) cam.dist = clamp(cam.dist * Math.pow(1.12, inp.zoom), 2.6, 16);
+  if (inp.view) cycleView();
+  if (inp.recenter) cam.recenter = true;
+  if (looking) { cam.idle = 0; cam.recenter = false; } else cam.idle += raw;
+  const behind = player.facing + Math.PI;
+  if (cam.recenter) { cam.yaw = dampAngle(cam.yaw, behind, 9, raw); if (Math.abs(Math.atan2(Math.sin(behind - cam.yaw), Math.cos(behind - cam.yaw))) < 0.02) cam.recenter = false; }
+  else if (prefs.follow && cam.idle > 0.8 && Math.hypot(inp.x, inp.y) > 0.3 && !player.atk) cam.yaw = dampAngle(cam.yaw, behind, 1.6, raw);
   player.update(dt, G.state === 'play' ? inp : { x: 0, y: 0 }, cam.yaw, ctx);
   enemies.update(dt, player, world, ctx);
   world.update(dt, player.pos.x, player.pos.z);
@@ -428,7 +500,7 @@ function idle(raw) {
   fx.update(raw);
   if (G.state === 'title') {
     cam.yaw += raw * 0.05;
-    cam.target.set(0, 3.2, 0); cam.pitch = 0.18; cam.dist = 15;
+    cam.target.set(0, 3.4, 0); cam.pitch = 0.1; cam.dist = 15;
     placeCamera();
     player.animate(raw, 0);
   }
@@ -443,16 +515,23 @@ function followCamera(raw) {
   if (G.shake > 0) { G.shake = Math.max(0, G.shake - raw * 1.6); const s = G.shake * G.shake * 0.6; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }
 }
 function placeCamera() {
-  const cp = Math.cos(cam.pitch), t = cam.target;
-  let d = cam.dist;
-  camera.position.set(t.x + Math.sin(cam.yaw) * cp * d, t.y + Math.sin(cam.pitch) * d, t.z + Math.cos(cam.yaw) * cp * d);
+  const cp = Math.cos(cam.pitch), t = cam.target, d = cam.dist;
+  const ox = Math.sin(cam.yaw) * cp * d, oy = Math.sin(cam.pitch) * d, oz = Math.cos(cam.yaw) * cp * d;
+  camera.position.set(t.x + ox, t.y + oy, t.z + oz);
   if (world) {
-    // 不讓相機鑽進地面
-    const g = world.height(camera.position.x, camera.position.z) + 0.6;
+    // 不讓相機鑽進地面；被地面頂住時仍照原本的角度看出去（往上仰），才看得到頭頂的樹冠
+    const g = world.height(camera.position.x, camera.position.z) + 0.45;
     if (camera.position.y < g) camera.position.y = g;
   }
-  camera.lookAt(t);
+  camera.lookAt(camera.position.x - ox, camera.position.y - oy, camera.position.z - oz);
   focusU.value.set(t.x, t.y - 0.2, t.z);
+}
+function cycleView() {
+  prefs.view = (prefs.view + 1) % VIEWS.length;
+  const v = VIEWS[prefs.view];
+  cam.dist = prefs.dist = v.d; cam.pitch = prefs.pitch = v.p;
+  savePrefs(); syncViewUI();
+  if (G.state === 'play') ui.toast('視角：' + v.n, 1200);
 }
 
 function render(raw) {
@@ -461,6 +540,7 @@ function render(raw) {
   moon.position.set(t.x, t.y, t.z).addScaledVector(MOON_DIR, 70);
   moon.target.position.copy(t);
   ambientFF.material.uniforms.uCenter.value.set(t.x, t.y - 1.2, t.z);
+  falling.material.uniforms.uCenter.value.set(t.x, t.y, t.z);
   for (const s of mists) {
     const u = s.userData; u.ox += raw * u.v;
     const x = t.x + ((u.ox - t.x) % 80 + 120) % 80 - 40, z = t.z + ((u.oz - t.z) % 80 + 120) % 80 - 40;
@@ -502,4 +582,4 @@ window.claude?.hot?.snapshot?.(() => snapshot() || {});
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? null);
 
 // 除錯／自動測試用
-window.__game = { G, player, enemies, get world() { return world; }, cam, startGame, setState, tryUnlock, ctx };
+window.__game = { G, player, enemies, get world() { return world; }, cam, startGame, setState, tryUnlock, ctx, prefs, perf, renderer, camera };

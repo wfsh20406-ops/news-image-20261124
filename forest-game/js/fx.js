@@ -1,5 +1,23 @@
 // 特效：粒子、螢火蟲著色器、發光貼圖、合成音效
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// 把群組裡材質相同、不會各自動的零件合併成一個網格，減少繪製次數（keep 裡的保持獨立）
+export function compactGroup(grp, keep = new Set()) {
+  const by = new Map();
+  for (const o of [...grp.children]) {
+    if (!o.isMesh || keep.has(o)) continue;
+    o.updateMatrix();
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    g.applyMatrix4(o.matrix);
+    if (!by.has(o.material)) by.set(o.material, { gs: [], cast: false, ro: o.renderOrder });
+    const e = by.get(o.material); e.gs.push(g); e.cast = e.cast || o.castShadow;
+    grp.remove(o);
+  }
+  for (const [m, e] of by) { const mm = new THREE.Mesh(mergeGeometries(e.gs), m); mm.castShadow = e.cast; mm.renderOrder = e.ro; grp.add(mm); e.gs.forEach(g => g.dispose()); }
+}
 
 // 所有點精靈共用的尺寸比例（畫面高度 / (2·tan(fov/2))），在 resize 時更新
 export const pointScale = { value: 600 };
@@ -232,4 +250,58 @@ export class Sfx {
     };
     setTimeout(chime, 2500);
   }
+}
+
+// 從樹冠飄落的葉子：跟著相機循環出現，在著色器裡自己旋轉、翻飛
+const LF_VERT = /* glsl */`
+attribute vec4 aP; attribute vec3 aC;
+uniform float uTime, uScale, uSize, uWrap, uHeight; uniform vec3 uCenter;
+varying float vA, vRot; varying vec3 vCol;
+void main(){
+  float t = uTime;
+  vec3 p = position;
+  p.y = mod(p.y - t * aP.y, uHeight);
+  float fy = p.y;
+  p.x += sin(t * 0.7 + aP.x) * aP.z + sin(t * 1.9 + aP.x * 3.0) * 0.25;
+  p.z += cos(t * 0.6 + aP.x * 1.3) * aP.z;
+  p.xz = mod(p.xz - uCenter.xz + uWrap * 0.5, uWrap) - uWrap * 0.5 + uCenter.xz;
+  p.y += uCenter.y - 2.0;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  float dist = -mv.z;
+  vA = smoothstep(0.8, 2.6, dist) * (1.0 - smoothstep(16.0, 26.0, dist)) * smoothstep(0.0, 1.2, fy) * smoothstep(uHeight, uHeight - 2.0, fy);
+  vRot = t * aP.w + aP.x;
+  vCol = aC;
+  gl_PointSize = min(uSize * uScale / max(dist, 0.1), 46.0);
+  gl_Position = projectionMatrix * mv;
+}`;
+const LF_FRAG = /* glsl */`
+uniform float uLight;
+varying float vA, vRot; varying vec3 vCol;
+void main(){
+  vec2 q = gl_PointCoord - 0.5;
+  float c = cos(vRot), s = sin(vRot);
+  q = mat2(c, -s, s, c) * q;
+  q.x *= 1.0 + 1.4 * abs(sin(vRot * 0.7));
+  float m = smoothstep(0.5, 0.4, length(q * vec2(1.0, 2.2)));
+  if (m * vA < 0.04) discard;
+  float shade = 0.7 + 0.6 * (0.5 + 0.5 * sin(vRot * 1.3));
+  gl_FragColor = vec4(vCol * uLight * shade, m * vA * 0.95);
+}`;
+export function leafFall(n, wrap = 36, height = 16) {
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), aP = new Float32Array(n * 4), aC = new Float32Array(n * 3);
+  const pal = [[0.22, 0.2, 0.08], [0.3, 0.22, 0.1], [0.16, 0.22, 0.09], [0.34, 0.26, 0.12], [0.2, 0.15, 0.08]];
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * wrap; pos[i * 3 + 1] = Math.random() * height; pos[i * 3 + 2] = (Math.random() - 0.5) * wrap;
+    aP.set([Math.random() * 6.28, 0.5 + Math.random() * 0.7, 0.4 + Math.random() * 0.9, (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 2.5)], i * 4);
+    aC.set(pal[(Math.random() * pal.length) | 0], i * 3);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aP', new THREE.BufferAttribute(aP, 4));
+  g.setAttribute('aC', new THREE.BufferAttribute(aC, 3));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uTime: timeU, uScale: pointScale, uSize: { value: 0.16 }, uWrap: { value: wrap }, uHeight: { value: height }, uCenter: { value: new THREE.Vector3() }, uLight: { value: 1 } },
+    vertexShader: LF_VERT, fragmentShader: LF_FRAG, transparent: true, depthWrite: false,
+  });
+  const p = new THREE.Points(g, m); p.frustumCulled = false;
+  return p;
 }

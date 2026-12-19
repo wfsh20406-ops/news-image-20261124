@@ -44,7 +44,7 @@ export class Input {
       this.hits.add('Mouse0');
       this.requestLock(true);
     });
-    canvas.addEventListener('wheel', e => { if (this.enabled) { this.zoom += Math.sign(e.deltaY); e.preventDefault(); } }, { passive: false });
+    canvas.addEventListener('wheel', e => { if (this.enabled) { this.zoom += Math.sign(e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 100)); e.preventDefault(); } }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked;
       this.locked = document.pointerLockElement === canvas;
@@ -87,10 +87,29 @@ export class Input {
     });
     const end = e => { if (e.pointerId !== this.joy.id) return; this.joy.id = null; this.joy.x = this.joy.y = 0; knob.style.transform = ''; stick.style.left = stick.style.top = ''; stick.classList.remove('on'); };
     L.addEventListener('pointerup', end); L.addEventListener('pointercancel', end);
-    let rid = null, rx = 0, ry = 0;
-    R.addEventListener('pointerdown', e => { rid = e.pointerId; rx = e.clientX; ry = e.clientY; R.setPointerCapture(e.pointerId); });
-    R.addEventListener('pointermove', e => { if (e.pointerId !== rid) return; this.look.x += (e.clientX - rx) * 1.6; this.look.y += (e.clientY - ry) * 1.6; rx = e.clientX; ry = e.clientY; });
-    const rend = e => { if (e.pointerId === rid) rid = null; };
+    // 右半邊：一根手指拖曳轉視角；兩根手指捏合縮放；快速點兩下把鏡頭轉回角色背後
+    const ptr = new Map(); let pinch = 0, lastTap = 0;
+    const spread = () => { const [a, b] = [...ptr.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    R.addEventListener('pointerdown', e => {
+      R.setPointerCapture(e.pointerId);
+      ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() });
+      if (ptr.size === 2) pinch = spread();
+    });
+    R.addEventListener('pointermove', e => {
+      const p = ptr.get(e.pointerId); if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (ptr.size >= 2) { const d = spread(); this.zoom += (pinch - d) / 70; pinch = d; return; }
+      this.look.x += dx * 1.6; this.look.y += dy * 1.6;
+    });
+    const rend = e => {
+      const p = ptr.get(e.pointerId); if (!p) return;
+      ptr.delete(e.pointerId);
+      const now = performance.now();
+      if (e.type === 'pointerup' && ptr.size === 0 && now - p.t < 250 && Math.hypot(p.x - p.sx, p.y - p.sy) < 12) {
+        if (now - lastTap < 320) { this.hits.add('tRecenter'); lastTap = 0; } else lastTap = now;
+      }
+      if (ptr.size === 2) pinch = spread();
+    };
     R.addEventListener('pointerup', rend); R.addEventListener('pointercancel', rend);
     for (const b of document.querySelectorAll('[data-btn]')) {
       const code = b.dataset.btn;
@@ -111,6 +130,7 @@ export class Input {
       jump: any('Space', 'tJump'), jumpHeld: k.has('Space') || this.held.has('tJump'),
       attack: any('KeyJ', 'Mouse0', 'tAtk'), dash: any('ShiftLeft', 'ShiftRight', 'KeyK', 'Mouse2', 'tDash'),
       interact: any('KeyE', 'KeyF', 'tUse'), map: any('KeyM', 'Tab', 'tMap'), pause: any('Escape', 'KeyP', 'tPause'),
+      view: any('KeyV', 'tView'), recenter: any('KeyC', 'tRecenter'),
       lookX: this.look.x, lookY: this.look.y, zoom: this.zoom,
     };
     h.clear(); this.look.x = this.look.y = 0; this.zoom = 0;

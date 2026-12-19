@@ -1,8 +1,7 @@
 // 暗影生物、暗球彈幕、掉落的螢光球
 import * as THREE from 'three';
 import { damp, dampAngle, clamp, rand } from './util.js';
-import { WATER } from './world.js';
-import { glowSprite } from './fx.js';
+import { glowSprite, compactGroup } from './fx.js';
 
 const TYPES = {
   slime: { hp: 3, r: 0.55, speed: 4.6, aggro: 13, drop: [2, 2], dmg: 1, name: '暗影史萊姆' },
@@ -81,6 +80,7 @@ export class Enemies {
 
   spawn(type, x, z, chunk, world, level = 0) {
     const T = TYPES[type], v = BUILD[type]();
+    compactGroup(v.body, new Set([...(v.eyes ? v.eyes.list : []), ...(v.hands || []), ...(v.legs || [])]));
     const scale = type === 'brute' ? 1.25 : 1 + level * 0.04;
     v.g.scale.setScalar(scale);
     const e = {
@@ -102,7 +102,7 @@ export class Enemies {
     const ring = chunk.ring, roll = r();
     if (chunk.biome === 'heart') return 'slime';
     if (ring >= 2 && roll < 0.18 + Math.min(ring, 6) * 0.03) return 'brute';
-    if (roll < (chunk.biome === 'swamp' || chunk.biome === 'ruins' ? 0.55 : 0.42)) return 'wraith';
+    if (roll < (chunk.biome === 'grove' || chunk.biome === 'ruins' ? 0.55 : 0.42)) return 'wraith';
     return 'slime';
   }
 
@@ -196,6 +196,9 @@ export class Enemies {
       }
       if (e.spawnT < 1) { e.spawnT = Math.min(1, e.spawnT + dt * 1.5); e.v.g.scale.setScalar(e.scale * e.spawnT); }
       const dx = px - e.x, dz = pz - e.z, dist = Math.hypot(dx, dz);
+      // 遠處的怪物不畫（被霧遮住了），近處的才投影
+      e.v.g.visible = dist < 52;
+      const cast = dist < 26; if (e.cast !== cast) { e.cast = cast; e.v.g.traverse(o => { if (o.isMesh) o.castShadow = cast && o.userData.big !== false; }); }
       const sees = P.alive && dist < e.T.aggro;
       e.t -= dt; e.cd -= dt;
       const T = e.T;

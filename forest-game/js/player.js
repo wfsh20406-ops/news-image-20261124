@@ -1,9 +1,17 @@
 // 主角「小燈」：大頭、短手短腳的比例，提著會真的照亮森林的螢燈
 import * as THREE from 'three';
 import { damp, dampAngle, clamp } from './util.js';
-import { WATER } from './world.js';
 
+import { fabricNormal } from './textures.js';
+import { compactGroup } from './fx.js';
+
+let FAB = null;
 const M = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.75 }, o));
+// 布料：加上細細的織紋法線
+const C = (color, o = {}) => {
+  if (!FAB) { FAB = fabricNormal(); FAB.repeat.set(5, 5); }
+  return M(color, Object.assign({ roughness: 0.92, normalMap: FAB, normalScale: new THREE.Vector2(0.55, 0.55) }, o));
+};
 
 // 燈就提在手上，距離太近會把角色照到過曝：限制點光源照在角色身上的最大強度
 // 另外加一道冷色輪廓光，讓角色在黑暗中也看得清楚
@@ -12,80 +20,131 @@ export function softPointLights(s) {
     THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );',
       'getPointLightInfo( pointLight, geometryPosition, directLight ); { float mx = max(max(directLight.color.r, directLight.color.g), directLight.color.b); if (mx > 2.0) directLight.color *= 2.0 / mx; }'))
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      reflectedLight.directDiffuse += vec3(0.32, 0.45, 0.7) * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0) * 0.5;`);
+      reflectedLight.directDiffuse += vec3(0.32, 0.45, 0.7) * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0) * 0.55;`);
 }
 
 function buildModel() {
   const mat = {
-    skin: M('#f0c4a0', { roughness: 0.55 }), cloak: M('#2c6a63', { roughness: 0.85 }), tunic: M('#7a5432', { roughness: 0.8 }),
-    pants: M('#2a2a36'), boot: M('#3a2416', { roughness: 0.6 }), scarf: M('#c2452f', { roughness: 0.8 }), hair: M('#3a2418', { roughness: 0.7 }),
-    eye: M('#14110f', { roughness: 0.2 }), white: new THREE.MeshBasicMaterial({ color: '#ffffff' }), cheek: M('#f29a8a', { roughness: 0.6 }),
-    belt: M('#4a2f1a'), gold: M('#d9a94a', { metalness: 0.8, roughness: 0.35 }),
-    blade: M('#cfd8e0', { metalness: 0.85, roughness: 0.22, emissive: '#6fb8ff', emissiveIntensity: 0.18 }),
-    glass: new THREE.MeshStandardMaterial({ color: '#ffd28a', emissive: '#ffa53a', emissiveIntensity: 1.15, roughness: 0.3 }),
-    iron: M('#2b2b2e', { metalness: 0.7, roughness: 0.45 }),
+    skin: M('#f2c6a0', { roughness: 0.5 }), cloak: C('#2d6b64'), tunic: C('#7d5634'), pants: C('#2c2c3a'),
+    boot: M('#4a2e1a', { roughness: 0.55 }), sole: M('#1d140c', { roughness: 0.8 }), scarf: C('#c4462f'), hair: M('#4a2b19', { roughness: 0.55 }),
+    sclera: M('#fbf6ee', { roughness: 0.3 }), iris: M('#21495a', { roughness: 0.25 }), pupil: M('#0a0a0c', { roughness: 0.2 }),
+    white: new THREE.MeshBasicMaterial({ color: '#ffffff' }), cheek: M('#f29a8a', { roughness: 0.6 }), brow: M('#3a2214'), mouth: M('#8a3a2c', { roughness: 0.5 }),
+    belt: M('#3e2714', { roughness: 0.6 }), leather: M('#5c3b22', { roughness: 0.62 }), gold: M('#d9a94a', { metalness: 0.85, roughness: 0.3 }),
+    blade: M('#d5dde6', { metalness: 0.9, roughness: 0.18, emissive: '#6fb8ff', emissiveIntensity: 0.18 }),
+    gem: M('#2f7fd8', { roughness: 0.15, emissive: '#3aa0ff', emissiveIntensity: 0.8 }),
+    glass: new THREE.MeshStandardMaterial({ color: '#ffd28a', emissive: '#ffa53a', emissiveIntensity: 1.2, roughness: 0.3 }),
+    iron: M('#2b2b2e', { metalness: 0.75, roughness: 0.4 }),
   };
   const mesh = (g, m, x = 0, y = 0, z = 0, parent) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; if (parent) parent.add(o); return o; };
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
 
-  // 軀幹
-  const torso = mesh(new THREE.SphereGeometry(0.3, 22, 16), mat.tunic, 0, 0.7, 0, body); torso.scale.set(1, 1.12, 0.86);
-  const belt = mesh(new THREE.TorusGeometry(0.285, 0.045, 8, 24), mat.belt, 0, 0.56, 0, body); belt.rotation.x = Math.PI / 2;
-  mesh(new THREE.BoxGeometry(0.1, 0.08, 0.04), mat.gold, 0, 0.56, 0.28, body);
-  const scarf = mesh(new THREE.TorusGeometry(0.2, 0.075, 10, 22), mat.scarf, 0, 0.96, 0, body); scarf.rotation.x = Math.PI / 2;
-  const tail = mesh(new THREE.BoxGeometry(0.13, 0.34, 0.05), mat.scarf, 0.08, 0.82, -0.22, body); tail.geometry.translate(0, -0.12, 0);
-  // 斗篷
-  const capeG = new THREE.PlaneGeometry(0.58, 0.62, 2, 5); capeG.translate(0, -0.31, 0);
-  const cape = mesh(capeG, mat.cloak, 0, 0.98, -0.24, body); cape.material = mat.cloak.clone(); cape.material.side = THREE.DoubleSide;
+  // 軀幹與上衣下擺
+  const torso = mesh(new THREE.SphereGeometry(0.3, 26, 18), mat.tunic, 0, 0.7, 0, body); torso.scale.set(1, 1.12, 0.86);
+  const skirt = mesh(new THREE.LatheGeometry([[0.27, 0.6], [0.3, 0.52], [0.335, 0.44], [0.34, 0.41]].map(([x, y]) => new THREE.Vector2(x, y)), 26), mat.tunic, 0, 0, 0, body);
+  skirt.scale.z = 0.88; skirt.material = mat.tunic.clone(); skirt.material.side = THREE.DoubleSide;
+  const belt = mesh(new THREE.TorusGeometry(0.286, 0.04, 10, 32), mat.belt, 0, 0.58, 0, body); belt.rotation.x = Math.PI / 2; belt.scale.y = 0.88;
+  mesh(new THREE.BoxGeometry(0.1, 0.08, 0.035), mat.gold, 0, 0.58, 0.262, body);
+  // 斜背帶與腰包
+  const strap = mesh(new THREE.TorusGeometry(0.31, 0.017, 6, 40), mat.leather, 0, 0.72, 0, body); strap.rotation.set(Math.PI / 2, 0.62, 0); strap.scale.set(1, 0.86, 1);
+  const bag = mesh(new THREE.BoxGeometry(0.15, 0.13, 0.08, 2, 2, 2), mat.leather, 0.29, 0.5, 0.06, body); bag.rotation.y = 0.9;
+  mesh(new THREE.BoxGeometry(0.155, 0.05, 0.085), mat.belt, 0.29, 0.555, 0.06, body).rotation.y = 0.9;
+  // 圍巾
+  const scarf = mesh(new THREE.TorusGeometry(0.2, 0.075, 12, 26), mat.scarf, 0, 0.96, 0, body); scarf.rotation.x = Math.PI / 2;
+  const tailG = new THREE.PlaneGeometry(0.13, 0.36, 2, 6); tailG.translate(0, -0.15, 0);
+  { const p = tailG.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getY(i) * 14) * 0.015); tailG.computeVertexNormals(); }
+  const tail = mesh(tailG, mat.scarf.clone(), 0.08, 0.84, -0.22, body); tail.material.side = THREE.DoubleSide;
+  // 斗篷：有垂墜皺褶
+  const capeG = new THREE.PlaneGeometry(0.6, 0.66, 10, 8); capeG.translate(0, -0.33, 0);
+  { const p = capeG.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), t = -y / 0.66; p.setX(i, x * (1 + t * 0.25)); p.setZ(i, -Math.cos(x * 22) * 0.018 * t - Math.abs(x) * 0.12); if (t > 0.95) p.setY(i, y + Math.cos(x * 9) * 0.02); } capeG.computeVertexNormals(); }
+  const cape = mesh(capeG, mat.cloak.clone(), 0, 0.98, -0.24, body); cape.material.side = THREE.DoubleSide;
 
   // 頭（佔身高約四成）
   const head = new THREE.Group(); head.position.set(0, 1.2, 0); body.add(head);
-  const skull = mesh(new THREE.SphereGeometry(0.34, 28, 20), mat.skin, 0, 0, 0, head); skull.scale.set(1, 0.96, 0.95);
+  const skull = mesh(new THREE.SphereGeometry(0.34, 34, 24), mat.skin, 0, 0, 0, head); skull.scale.set(1, 0.96, 0.95);
   for (const s of [-1, 1]) {
-    const e = mesh(new THREE.SphereGeometry(0.058, 14, 10), mat.eye, s * 0.12, 0.02, 0.3, head); e.scale.set(0.82, 1.3, 0.5);
-    mesh(new THREE.SphereGeometry(0.018, 8, 6), mat.white, s * 0.12 + 0.016, 0.055, 0.325, head);
-    const ck = mesh(new THREE.SphereGeometry(0.055, 10, 8), mat.cheek, s * 0.2, -0.08, 0.255, head); ck.scale.set(1, 0.6, 0.4);
+    const sc = mesh(new THREE.SphereGeometry(0.068, 18, 14), mat.sclera, s * 0.115, -0.005, 0.292, head); sc.scale.set(0.85, 1.18, 0.5);
+    const ir = mesh(new THREE.SphereGeometry(0.052, 16, 12), mat.iris, s * 0.112, -0.012, 0.31, head); ir.scale.set(0.85, 1.15, 0.45);
+    const pu = mesh(new THREE.SphereGeometry(0.03, 12, 10), mat.pupil, s * 0.112, -0.014, 0.322, head); pu.scale.set(0.85, 1.15, 0.4);
+    mesh(new THREE.SphereGeometry(0.015, 8, 6), mat.white, s * 0.112 + 0.018, 0.022, 0.333, head);
+    mesh(new THREE.SphereGeometry(0.007, 6, 5), mat.white, s * 0.112 - 0.012, -0.035, 0.33, head);
+    const br = mesh(new THREE.CapsuleGeometry(0.011, 0.06, 3, 6), mat.brow, s * 0.118, 0.098, 0.3, head); br.rotation.set(-0.35, 0, Math.PI / 2 + s * 0.18);
+    const ck = mesh(new THREE.SphereGeometry(0.055, 12, 8), mat.cheek, s * 0.195, -0.085, 0.25, head); ck.scale.set(1, 0.6, 0.4);
   }
-  mesh(new THREE.SphereGeometry(0.055, 12, 10), mat.skin, 0, -0.04, 0.335, head);
-  for (let i = 0; i < 5; i++) { const h = mesh(new THREE.SphereGeometry(0.1, 10, 8), mat.hair, -0.2 + i * 0.1, 0.2 - Math.abs(i - 2) * 0.02, 0.24, head); h.scale.set(1, 0.7, 0.6); }
-  // 兜帽：前方開口的球殼＋垂在腦後的尖角
-  const hoodG = new THREE.SphereGeometry(0.385, 28, 18, Math.PI / 2 + 0.82, Math.PI * 2 - 1.64, 0, Math.PI * 0.66);
+  mesh(new THREE.SphereGeometry(0.04, 12, 10), mat.skin, 0, -0.04, 0.33, head).scale.set(1, 0.8, 0.9);
+  const mouth = mesh(new THREE.TorusGeometry(0.032, 0.008, 6, 14, Math.PI), mat.mouth, 0, -0.115, 0.3, head); mouth.rotation.set(-0.3, 0, Math.PI);
+  // 瀏海：幾撮尖尖的髮束
+  [[-0.2, 0.17, 0.25, 0.5, 0.2], [-0.11, 0.2, 0.28, 0.25, 0.24], [-0.02, 0.21, 0.29, 0.05, 0.25], [0.08, 0.2, 0.285, -0.2, 0.24], [0.17, 0.18, 0.26, -0.45, 0.21], [-0.27, 0.05, 0.2, 0.25, 0.26], [0.27, 0.05, 0.2, -0.25, 0.26]].forEach(([x, y, z, rz, h]) => {
+    const lock = mesh(new THREE.ConeGeometry(0.075, h, 12), mat.hair, x, y - h * 0.3, z, head);
+    lock.rotation.set(Math.PI + 0.45, 0, rz); lock.scale.z = 0.6;
+  });
+  mesh(new THREE.SphereGeometry(0.3, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), mat.hair, 0, 0.06, 0.02, head);
+  // 兜帽：前方開口的球殼、加厚的帽緣、垂在腦後的尖角
+  const ph0 = Math.PI / 2 + 0.82, tl = Math.PI * 0.66;
+  const hoodG = new THREE.SphereGeometry(0.385, 32, 20, ph0, Math.PI * 2 - 1.64, 0, tl);
   const hoodM = mat.cloak.clone(); hoodM.side = THREE.DoubleSide;
   mesh(hoodG, hoodM, 0, 0.02, -0.01, head);
-  const tip = mesh(new THREE.ConeGeometry(0.15, 0.5, 12), mat.cloak, 0, 0.2, -0.36, head); tip.rotation.x = -2.1;
+  {
+    const R = 0.385, pts = [];
+    const at = (phi, th) => new THREE.Vector3(-R * Math.cos(phi) * Math.sin(th), R * Math.cos(th) + 0.02, R * Math.sin(phi) * Math.sin(th) - 0.01);
+    for (let i = 0; i <= 10; i++) pts.push(at(Math.PI / 2 - 0.82, tl * (1 - i / 10) + 0.02));
+    for (let i = 1; i <= 10; i++) pts.push(at(Math.PI / 2 + 0.82, tl * (i / 10) + 0.02));
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.032, 8, false), mat.cloak, 0, 0, 0, head);
+  }
+  const tipG = new THREE.ConeGeometry(0.16, 0.55, 16, 4); tipG.translate(0, 0.275, 0);
+  { const p = tipG.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, p.getZ(i) - y * y * 0.35); } tipG.computeVertexNormals(); }
+  const tip = mesh(tipG, mat.cloak, 0, 0.05, -0.3, head); tip.rotation.x = -1.75;
 
   // 四肢
-  const limb = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
+  const limb = (r, l) => new THREE.CapsuleGeometry(r, l, 6, 14);
   const legs = [], arms = [];
   for (const s of [-1, 1]) {
     const hip = new THREE.Group(); hip.position.set(s * 0.13, 0.46, 0); body.add(hip);
-    mesh(limb(0.085, 0.2), mat.pants, 0, -0.17, 0, hip);
-    const boot = mesh(new THREE.SphereGeometry(0.12, 14, 10), mat.boot, 0, -0.38, 0.04, hip); boot.scale.set(0.95, 0.8, 1.35);
+    mesh(limb(0.085, 0.16), mat.pants, 0, -0.13, 0, hip);
+    mesh(new THREE.CylinderGeometry(0.098, 0.092, 0.16, 16), mat.boot, 0, -0.29, 0.01, hip);
+    const cuff = mesh(new THREE.TorusGeometry(0.098, 0.022, 8, 20), mat.boot, 0, -0.215, 0.01, hip); cuff.rotation.x = Math.PI / 2;
+    const foot = mesh(new THREE.SphereGeometry(0.115, 18, 12), mat.boot, 0, -0.37, 0.05, hip); foot.scale.set(0.95, 0.72, 1.4);
+    const sole = mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.03, 18), mat.sole, 0, -0.43, 0.05, hip); sole.scale.z = 1.45;
     legs.push(hip);
     const sh = new THREE.Group(); sh.position.set(s * 0.3, 0.86, 0); sh.rotation.order = 'YXZ'; body.add(sh);
-    const arm = mesh(limb(0.068, 0.18), mat.tunic, 0, -0.14, 0, sh); arm.rotation.z = s * 0.12;
-    const hand = mesh(new THREE.SphereGeometry(0.085, 12, 10), mat.skin, s * 0.03, -0.31, 0, sh);
+    const arm = mesh(limb(0.07, 0.15), mat.tunic, 0, -0.12, 0, sh); arm.rotation.z = s * 0.12;
+    const glove = mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.08, 14), mat.leather, s * 0.025, -0.245, 0, sh); glove.rotation.z = s * 0.12;
+    const hand = mesh(new THREE.SphereGeometry(0.082, 16, 12), mat.skin, s * 0.03, -0.31, 0, sh);
+    mesh(new THREE.CapsuleGeometry(0.026, 0.04, 3, 8), mat.skin, s * -0.03, -0.3, 0.05, sh).rotation.z = 0.6 * s;
     arms.push({ sh, hand });
   }
   // 右手的劍
   const sword = new THREE.Group(); sword.position.set(-0.03, -0.33, 0); arms[0].sh.add(sword);
-  mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.16, 8), mat.belt, 0, 0, 0, sword);
-  mesh(new THREE.BoxGeometry(0.22, 0.035, 0.06), mat.gold, 0, -0.09, 0, sword);
-  const blade = mesh(new THREE.BoxGeometry(0.06, 0.66, 0.018), mat.blade, 0, -0.43, 0, sword);
-  const bladeTip = mesh(new THREE.ConeGeometry(0.042, 0.1, 4), mat.blade, 0, -0.81, 0, sword); bladeTip.rotation.x = Math.PI; bladeTip.scale.z = 0.3;
+  mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.16, 10), mat.leather, 0, 0, 0, sword);
+  for (const y of [-0.05, 0, 0.05]) { const w = mesh(new THREE.TorusGeometry(0.026, 0.006, 5, 12), mat.belt, 0, y, 0, sword); w.rotation.x = Math.PI / 2; }
+  mesh(new THREE.SphereGeometry(0.036, 12, 10), mat.gold, 0, 0.1, 0, sword);
+  mesh(new THREE.SphereGeometry(0.02, 10, 8), mat.gem, 0, 0.1, 0.022, sword);
+  mesh(new THREE.BoxGeometry(0.24, 0.036, 0.06), mat.gold, 0, -0.09, 0, sword);
+  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.03, 10, 8), mat.gold, s * 0.125, -0.08, 0, sword);
+  mesh(new THREE.SphereGeometry(0.022, 10, 8), mat.gem, 0, -0.09, 0.03, sword);
+  const bs = new THREE.Shape(); bs.moveTo(-0.032, 0); bs.lineTo(-0.03, 0.6); bs.lineTo(0, 0.71); bs.lineTo(0.03, 0.6); bs.lineTo(0.032, 0); bs.closePath();
+  const bladeG = new THREE.ExtrudeGeometry(bs, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.008, bevelSegments: 1 });
+  bladeG.translate(0, 0, -0.004); bladeG.rotateZ(Math.PI); bladeG.translate(0, -0.11, 0);
+  const blade = mesh(bladeG, mat.blade, 0, 0, 0, sword);
   sword.rotation.x = 0.35;
-  // 左手的螢燈
+  // 左手的螢燈：六角燈籠
   const lantern = new THREE.Group(); lantern.position.set(0.03, -0.36, 0.02); arms[1].sh.add(lantern);
   const lbody = new THREE.Group(); lbody.position.y = -0.12; lantern.add(lbody);
-  mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.1, 4), mat.iron, 0, 0.06, 0, lbody);
-  mesh(new THREE.ConeGeometry(0.09, 0.07, 6), mat.iron, 0, 0.0, 0, lbody);
-  mesh(new THREE.SphereGeometry(0.065, 14, 10), mat.glass, 0, -0.08, 0, lbody);
-  mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.03, 6), mat.iron, 0, -0.15, 0, lbody);
-  for (let i = 0; i < 4; i++) { const b = mesh(new THREE.BoxGeometry(0.012, 0.14, 0.012), mat.iron, Math.cos(i * 1.57) * 0.075, -0.075, Math.sin(i * 1.57) * 0.075, lbody); }
+  const handle = mesh(new THREE.TorusGeometry(0.035, 0.007, 6, 14, Math.PI), mat.iron, 0, 0.07, 0, lbody);
+  mesh(new THREE.ConeGeometry(0.095, 0.07, 6), mat.iron, 0, 0.03, 0, lbody);
+  mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 6), mat.iron, 0, 0.075, 0, lbody);
+  mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.13, 12), mat.glass, 0, -0.07, 0, lbody);
+  mesh(new THREE.CylinderGeometry(0.088, 0.075, 0.032, 6), mat.iron, 0, -0.15, 0, lbody);
+  mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.014, 6), mat.iron, 0, -0.004, 0, lbody);
+  for (let i = 0; i < 6; i++) mesh(new THREE.BoxGeometry(0.01, 0.14, 0.01), mat.iron, Math.cos(i * 1.047) * 0.077, -0.075, Math.sin(i * 1.047) * 0.077, lbody);
   const light = new THREE.PointLight('#ffc27a', 22, 24, 1.4); light.position.y = -0.08; lbody.add(light);
 
-  root.traverse(o => { if (o.isMesh) { o.receiveShadow = false; if (o.material.isMeshStandardMaterial && o.material !== mat.glass) o.material.onBeforeCompile = softPointLights; } });
+  // 把同一個骨架群組裡、材質相同、不會各自動的零件合併成一個網格，減少繪製次數
+  const keep = new Set([cape, tail, blade, skirt]);
+  // 眼睛、眉毛、扣環這類小零件不投影
+  root.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) < 0.07) o.castShadow = false; } });
+  [body, head, sword, lbody, ...legs, ...arms.map(a => a.sh)].forEach(g => compactGroup(g, keep));
+  root.traverse(o => { if (o.isMesh) { o.receiveShadow = false; if (o.material.isMeshStandardMaterial && o.material !== mat.glass) { o.material.onBeforeCompile = softPointLights; o.material.customProgramCacheKey = () => 'soft'; } } });
   return { root, body, head, legs, arms, sword, blade, cape, tail, lantern, lbody, light, mat, glass: mat.glass };
 }
 
@@ -100,7 +159,7 @@ export class Player {
     this.atk = null; this.combo = 0; this.comboWindow = 0; this.atkQueued = false;
     this.dashT = 0; this.dashCd = 0; this.dashDir = new THREE.Vector3();
     this.invuln = 0; this.hurtT = 0; this.dead = false;
-    this.walk = 0; this.squash = 1; this.inWater = false;
+    this.walk = 0; this.squash = 1;
     this.knock = new THREE.Vector3();
     // 揮劍軌跡
     const arcLen = Math.PI * 0.95;
@@ -155,7 +214,6 @@ export class Player {
     }
 
     let speed = 6.4;
-    if (this.inWater) speed *= 0.62;
     let tx = mx * speed, tz = mz * speed;
     if (this.atk) { tx *= 0.25; tz *= 0.25; }
     if (this.dashT > 0) {
@@ -195,7 +253,6 @@ export class Player {
       if (this.grounded) this.coyote = 0.1;
       this.grounded = false;
     }
-    this.inWater = world.height(this.pos.x, this.pos.z) < WATER - 0.05 && this.pos.y < WATER + 0.1;
 
     this.animate(dt, moving ? ml : 0);
   }
