@@ -19,7 +19,8 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
-const prefs = Object.assign({ quality: matchMedia('(pointer: coarse)').matches ? 0 : 1, muted: false }, store.get(PREF_KEY) || {});
+const prefs = Object.assign({ quality: matchMedia('(pointer: coarse)').matches ? 0 : 1, muted: false, bright: 1 }, store.get(PREF_KEY) || {});
+const BRIGHT = [{ n: '昏暗', e: 1.05 }, { n: '標準', e: 1.45 }, { n: '明亮', e: 1.9 }];
 
 /* ---------- 渲染器與場景 ---------- */
 const canvas = $('game');
@@ -27,12 +28,12 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = BRIGHT[prefs.bright].e;
 
-const FOG = new THREE.Color('#0c171a');
+const FOG = new THREE.Color('#15252b');
 const scene = new THREE.Scene();
 scene.background = FOG.clone();
-scene.fog = new THREE.FogExp2(FOG, 0.026);
+scene.fog = new THREE.FogExp2(FOG, 0.021);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 420);
 
 // 夜空：漸層、月亮、星星
@@ -54,15 +55,15 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 16), new THREE.Shad
 sky.renderOrder = -1;
 scene.add(sky);
 
-const hemi = new THREE.HemisphereLight('#45618a', '#18130d', 0.8); scene.add(hemi);
-const moon = new THREE.DirectionalLight('#a6bfff', 1.3);
+const hemi = new THREE.HemisphereLight('#6d8cba', '#2c2417', 1.45); scene.add(hemi);
+const moon = new THREE.DirectionalLight('#aec5ff', 1.9);
 moon.castShadow = true;
 moon.shadow.camera.left = moon.shadow.camera.bottom = -34; moon.shadow.camera.right = moon.shadow.camera.top = 34;
 moon.shadow.camera.near = 1; moon.shadow.camera.far = 140;
 moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.05;
 scene.add(moon, moon.target);
 // 光樹燈光池：固定數量，避免著色器重新編譯
-const pool = [0, 1, 2].map(() => { const l = new THREE.PointLight('#ffcf7a', 0, 26, 1.5); scene.add(l); return l; });
+const pool = [0, 1, 2].map(() => { const l = new THREE.PointLight('#ffcf7a', 0, 30, 1.4); scene.add(l); return l; });
 
 // 環境螢火蟲與地面薄霧（跟著玩家）
 const ambientFF = new THREE.Points(fireflyGeometry(240, 30, 0.6, 5.5), fireflyMaterial('#cfff8a', 0.15, { wrap: 64 }));
@@ -93,7 +94,8 @@ const GradeShader = {
       c += vec3(-0.006, 0.01, 0.018) * (1.0 - l);
       c = mix(c, c*vec3(1.05,1.0,0.92), smoothstep(0.45, 1.0, l));
       vec2 d = vUv - 0.5; float v = smoothstep(0.9, 0.22, length(d*vec2(1.15,1.0)));
-      c *= mix(0.42, 1.0, v);
+      c += vec3(0.010, 0.014, 0.018) * (1.0 - smoothstep(0.0, 0.18, l));
+      c *= mix(0.62, 1.0, v);
       c = mix(c, vec3(0.55,0.03,0.05), (uHurt*0.55 + uLow*0.25) * (1.0 - v));
       gl_FragColor = vec4(c, 1.0); }`,
 };
@@ -108,7 +110,7 @@ function buildComposer() {
   grade = new ShaderPass(GradeShader); composer.addPass(grade);
 }
 function applyQuality() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, prefs.quality ? 1.75 : 1.1));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, prefs.quality ? 1.75 : 1.4));
   moon.shadow.mapSize.setScalar(prefs.quality ? 2048 : 1024);
   if (moon.shadow.map) { moon.shadow.map.dispose(); moon.shadow.map = null; }
   buildComposer(); resize();
@@ -190,6 +192,7 @@ function setupWorld(seed, data) {
   if (!world.walkable(px, pz, 0.4)) player.pos.set(0, world.floor(0, 6.5), 6.5);
   for (const ch of world.chunks.values()) fillChunk(ch, true);
   G.chunkKey = ''; G.pending = [];
+  cam.dist = input.touchMode ? 5.8 : 7; cam.pitch = 0.36;
   cam.target.set(player.pos.x, player.pos.y + 1.4, player.pos.z);
   $('seedTxt').textContent = String(G.seed);
 }
@@ -270,7 +273,7 @@ function respawn() {
 
 /* ---------- 畫面切換 ---------- */
 function setState(s) {
-  G.state = s;
+  G.state = s; G.stateAt = performance.now();
   document.body.dataset.state = s;
   input.enabled = s === 'play';
   $('title').classList.toggle('show', s === 'title');
@@ -294,13 +297,18 @@ function startGame(data, fromClick = true) {
 
 $('newBtn').addEventListener('click', () => startGame(null));
 $('contBtn').addEventListener('click', () => { const d = store.get(SAVE_KEY); startGame(d && d.v === 1 ? d : null); });
-$('resumeBtn').addEventListener('click', () => { setState('play'); input.requestLock(true); });
-$('mapClose').addEventListener('click', () => { setState('play'); input.requestLock(true); });
-$('mapView').addEventListener('click', e => { if (e.target.id === 'bigmap') { setState('play'); input.requestLock(true); } });
-$('titleBtn').addEventListener('click', () => { save(); setState('title'); refreshTitle(); });
+// 觸控時，開啟畫面的那一下點擊會落在新畫面上：剛打開的 0.4 秒內不理會
+const fresh = () => performance.now() - (G.stateAt || 0) < 400;
+$('resumeBtn').addEventListener('click', () => { if (fresh()) return; setState('play'); input.requestLock(true); });
+$('mapClose').addEventListener('click', () => { if (fresh()) return; setState('play'); input.requestLock(true); });
+$('mapView').addEventListener('click', e => { if (e.target.id === 'bigmap' && !fresh()) { setState('play'); input.requestLock(true); } });
+$('titleBtn').addEventListener('click', () => { if (fresh()) return; save(); setState('title'); refreshTitle(); });
 $('wakeBtn').addEventListener('click', () => respawn());
 $('muteBtn').addEventListener('click', () => { prefs.muted = !prefs.muted; sfx.setMuted(prefs.muted); store.set(PREF_KEY, prefs); $('muteBtn').textContent = prefs.muted ? '音效：關' : '音效：開'; });
 $('qBtn').addEventListener('click', () => { prefs.quality = prefs.quality ? 0 : 1; store.set(PREF_KEY, prefs); applyQuality(); });
+function applyBright() { renderer.toneMappingExposure = BRIGHT[prefs.bright].e; $('brBtn').textContent = '亮度：' + BRIGHT[prefs.bright].n; }
+$('brBtn').addEventListener('click', () => { prefs.bright = (prefs.bright + 1) % BRIGHT.length; store.set(PREF_KEY, prefs); applyBright(); });
+applyBright();
 $('muteBtn').textContent = prefs.muted ? '音效：關' : '音效：開';
 input.onUnlock = () => { if (G.state === 'play') setState('pause'); };
 function refreshTitle() {
@@ -314,7 +322,8 @@ function refreshTitle() {
 /* ---------- 主迴圈 ---------- */
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3();
-let miniT = 0, lastFrontier = null;
+let miniT = 0, lastFrontier = null, dashCdTxt = '';
+const useBtn = document.querySelector('.tb.use'), useCost = $('useCost'), dashBtn = document.querySelector('.tb.dash');
 
 function loop() {
   requestAnimationFrame(loop);
@@ -385,14 +394,18 @@ function step(dt, raw, inp) {
   }
   // 暗霧邊緣的提示
   const f = G.state === 'play' && player.alive ? world.frontierNear(player.pos.x, player.pos.z) : null;
+  document.body.classList.toggle('edge', !!f);
   if (f) {
     const can = player.energy >= f.cost;
+    if (useBtn.classList.contains('poor') === can) useBtn.classList.toggle('poor', !can);
+    const ct = '✦ ' + f.cost; if (useCost.textContent !== ct) useCost.textContent = ct;
     ui.prompt(`<kbd>${input.touchMode ? '光種' : 'E'}</kbd><span>種下光種，點亮<b>${f.name}</b><small>${BIOMES[f.biome].label}</small></span><em>✦ ${f.cost}</em>`, can ? 'ok' : 'no');
     if (inp.interact) tryUnlock(f);
   } else ui.prompt(null);
   if (!f && inp.interact && G.state === 'play') ui.toast('走到暗霧邊緣，就能用螢光種下光種。', 2000);
 
   // 介面
+  const cd = (player.dashCd / 0.75).toFixed(2); if (cd !== dashCdTxt) { dashCdTxt = cd; dashBtn.style.setProperty('--cd', cd); }
   ui.hearts(player.hp, player.maxHp);
   ui.energy(player.energy);
   let cheapest = Infinity;
@@ -466,7 +479,7 @@ function render(raw) {
       if (!lt) { l.intensity = 0; continue; }
       l.position.set(lt.x, lt.y + 4.6 * lt.scale, lt.z);
       l.intensity = (lt.elder ? 110 : 70) * lt.grow * (0.92 + 0.08 * Math.sin(timeU.value * 2 + lt.x));
-      l.distance = 26 * lt.scale;
+      l.distance = 30 * lt.scale;
     }
   }
   composer.render(raw);

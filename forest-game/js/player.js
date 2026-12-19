@@ -83,7 +83,7 @@ function buildModel() {
   mesh(new THREE.SphereGeometry(0.065, 14, 10), mat.glass, 0, -0.08, 0, lbody);
   mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.03, 6), mat.iron, 0, -0.15, 0, lbody);
   for (let i = 0; i < 4; i++) { const b = mesh(new THREE.BoxGeometry(0.012, 0.14, 0.012), mat.iron, Math.cos(i * 1.57) * 0.075, -0.075, Math.sin(i * 1.57) * 0.075, lbody); }
-  const light = new THREE.PointLight('#ffc27a', 16, 18, 1.5); light.position.y = -0.08; lbody.add(light);
+  const light = new THREE.PointLight('#ffc27a', 22, 24, 1.4); light.position.y = -0.08; lbody.add(light);
 
   root.traverse(o => { if (o.isMesh) { o.receiveShadow = false; if (o.material.isMeshStandardMaterial && o.material !== mat.glass) o.material.onBeforeCompile = softPointLights; } });
   return { root, body, head, legs, arms, sword, blade, cape, tail, lantern, lbody, light, mat, glass: mat.glass };
@@ -224,7 +224,7 @@ export class Player {
     L.rotation.z = damp(L.rotation.z, air ? 0.5 : 0.12, 10, dt);
     m.lbody.rotation.x = damp(m.lbody.rotation.x, -L.rotation.x - this.vel.z * 0.01, 6, dt);
     m.lbody.rotation.z = Math.sin(t * 2.1) * 0.08 + sw * 0.1;
-    m.light.intensity = 16 + Math.sin(t * 9) * 0.9 + Math.sin(t * 23) * 0.5;
+    m.light.intensity = 22 + Math.sin(t * 9) * 1.1 + Math.sin(t * 23) * 0.6;
     // 右手：持劍
     const R = m.arms[0].sh;
     let spinY = 0;

@@ -85,7 +85,7 @@ export class Input {
       this.joy.x = dx / max; this.joy.y = -dy / max;
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
     });
-    const end = e => { if (e.pointerId !== this.joy.id) return; this.joy.id = null; this.joy.x = this.joy.y = 0; knob.style.transform = ''; stick.classList.remove('on'); };
+    const end = e => { if (e.pointerId !== this.joy.id) return; this.joy.id = null; this.joy.x = this.joy.y = 0; knob.style.transform = ''; stick.style.left = stick.style.top = ''; stick.classList.remove('on'); };
     L.addEventListener('pointerup', end); L.addEventListener('pointercancel', end);
     let rid = null, rx = 0, ry = 0;
     R.addEventListener('pointerdown', e => { rid = e.pointerId; rx = e.clientX; ry = e.clientY; R.setPointerCapture(e.pointerId); });

@@ -111,19 +111,61 @@ body.touch .touchonly{display:block;font-size:14px;color:#cfd6cc;margin:22px 0 0
 #touch{display:none;position:fixed;inset:0;z-index:5}
 body.touch[data-state=play] #touch{display:block}
 body.touch #hint{display:none}
-#tzL{position:absolute;left:0;bottom:0;width:45%;height:70%}
+#tzL{position:absolute;left:0;bottom:0;width:45%;height:75%}
 #tzR{position:absolute;right:0;top:0;width:55%;height:100%}
-#stick{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);opacity:0;pointer-events:none}
-#stick.on{opacity:1}
-#knob{position:absolute;left:30px;top:30px;width:50px;height:50px;border-radius:50%;background:rgba(243,201,107,.6)}
-.tb{position:absolute;display:grid;place-items:center;border-radius:50%;background:rgba(8,12,13,.55);border:2px solid rgba(255,255,255,.28);font:700 14px var(--sans);color:#fff;width:62px;height:62px}
-.tb.on{background:rgba(243,201,107,.5)}
-.tb[data-btn=tAtk]{right:26px;bottom:34px;width:84px;height:84px;font-size:17px;border-color:rgba(243,201,107,.7)}
-.tb[data-btn=tJump]{right:124px;bottom:26px}
-.tb[data-btn=tDash]{right:34px;bottom:134px}
-.tb[data-btn=tUse]{right:118px;bottom:112px;border-color:rgba(200,255,122,.7)}
-.tb[data-btn=tMap],.tb[data-btn=tPause]{width:46px;height:46px;font-size:12px;top:212px}
-.tb[data-btn=tMap]{right:76px}.tb[data-btn=tPause]{right:20px}
+#stick{position:absolute;left:96px;top:calc(100% - 92px);width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:1.5px solid rgba(255,255,255,.22);background:radial-gradient(circle,rgba(255,255,255,.07),rgba(0,0,0,.28) 70%);opacity:.32;pointer-events:none;transition:opacity .2s}
+#stick.on{opacity:1;transition:none}
+#knob{position:absolute;left:31px;top:31px;width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff1c8,#f3c96b 55%,#a87a22);box-shadow:0 0 18px rgba(243,201,107,.55)}
+#pad{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:12px;width:162px;height:162px}
+#pad{pointer-events:none}
+#pad .tb{pointer-events:auto}
+.tb{--c:#d8dccf;position:absolute;display:grid;place-items:center;align-content:center;gap:2px;width:58px;height:58px;border-radius:50%;color:var(--c);
+  background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.16),rgba(8,12,13,.66) 64%);
+  border:1.5px solid color-mix(in srgb,var(--c) 75%,transparent);
+  box-shadow:0 0 16px color-mix(in srgb,var(--c) 28%,transparent),inset 0 0 14px color-mix(in srgb,var(--c) 20%,transparent);
+  transition:transform .08s,background .08s,opacity .2s}
+.tb svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--c) 60%,transparent))}
+.tb span{font:700 10px/1 var(--sans);color:#fff;opacity:.88;white-space:nowrap}
+.tb.on{transform:scale(.9);background:radial-gradient(circle,color-mix(in srgb,var(--c) 60%,transparent),rgba(8,12,13,.5))}
+.tb.atk{--c:#f3c96b;right:0;bottom:0;width:80px;height:80px}
+.tb.atk svg{width:34px;height:34px}
+.tb.jump{--c:#8ff3dc;right:103px;bottom:11px}
+.tb.dash{--c:#c3a8ff;right:76px;bottom:76px}
+.tb.dash i{position:absolute;inset:-2px;border-radius:50%;background:conic-gradient(rgba(4,6,8,.7) calc(var(--cd,0) * 1turn),transparent 0);pointer-events:none}
+#pad .tb.use{--c:#c8ff7a;right:11px;bottom:103px;opacity:0;transform:scale(.5);pointer-events:none}
+body.edge #pad .tb.use{opacity:1;transform:none;pointer-events:auto;animation:glow 1.3s ease-in-out infinite}
+body.edge .tb.use.on{transform:scale(.9)}
+.tb.use.poor{--c:#ff9a8a;animation:none}
+@keyframes glow{50%{box-shadow:0 0 30px var(--c),inset 0 0 18px color-mix(in srgb,var(--c) 40%,transparent)}}
+.tb.sm{width:40px;height:40px;top:10px;right:118px}
+.tb.sm svg{width:18px;height:18px}
+#mapHit{position:absolute;right:12px;top:10px;width:96px;height:96px;border-radius:50%;padding:0;color:var(--gold)}
+#mapHit svg{position:absolute;left:-4px;bottom:-2px;width:28px;height:28px;padding:5px;border-radius:50%;background:rgba(8,12,13,.85);border:1px solid var(--line);fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+#mapHit.on svg{background:rgba(243,201,107,.4)}
+body.touch #mm{right:12px;top:10px;gap:4px}
+body.touch #miniWrap{width:96px;height:96px;border-width:1.5px;box-shadow:0 0 0 3px rgba(8,12,13,.55),0 4px 14px rgba(0,0,0,.5)}
+body.touch #place{font-size:12px;padding:2px 10px;max-width:140px}
+body.touch #stat{left:max(12px,env(safe-area-inset-left));top:10px;gap:5px}
+body.touch .heart svg{width:21px;height:19px}
+body.touch #energy{padding:3px 12px 3px 5px;gap:7px}
+body.touch .orb{width:20px;height:20px}
+body.touch #energyN{font-size:18px}
+body.touch #nextCost{font-size:11.5px}
+body.touch #gain{left:118px;top:38px}
+body.touch #prompt{top:10px;bottom:auto;transform:translate(-50%,-10px);padding:6px 14px 6px 12px}
+body.touch #prompt.show{transform:translate(-50%,0)}
+body.touch #prompt kbd{display:none}
+body.touch #prompt em{font-size:17px}
+body.touch #toast{top:auto;bottom:14px;max-width:max(240px,calc(100vw - 400px));font-size:13px;padding:7px 12px}
+body.touch #banner{top:26%}
+@media (min-height:600px) and (min-width:600px){
+  body.touch #miniWrap,#mapHit{width:130px;height:130px}
+  body.touch .tb.sm{right:152px}
+}
+@media (max-width:600px){
+  body.touch #prompt{top:150px}
+  body.touch #toast{bottom:190px;max-width:calc(100vw - 32px)}
+}
 
 @media (max-height:520px){
   #title h1{font-size:40px} #title p{margin:12px 0 16px} .keys{margin-top:18px} .tips{display:none}
@@ -132,15 +174,12 @@ body.touch #hint{display:none}
 @media (max-width:700px){
   #miniWrap{width:118px;height:118px}
   #mm{right:12px;top:12px}
-  .tb[data-btn=tMap],.tb[data-btn=tPause]{top:162px}
   #stat{left:12px;top:12px}
   .heart svg{width:22px;height:20px}
   #toast{max-width:calc(100vw - 32px);top:auto;bottom:150px}
-  body.touch #toast{bottom:220px}
   #banner{top:30%}
   #title{background:linear-gradient(0deg,rgba(4,7,8,.95) 0%,rgba(4,7,8,.75) 55%,rgba(4,7,8,.2) 100%);align-content:safe end}
   #prompt{bottom:180px}
-  body.touch #prompt{bottom:auto;top:44%}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}
 </style>
@@ -176,12 +215,14 @@ body.touch #hint{display:none}
   <div id="tzR"></div>
   <div id="tzL"></div>
   <div id="stick"><div id="knob"></div></div>
-  <button class="tb" data-btn="tAtk">揮劍</button>
-  <button class="tb" data-btn="tJump">跳</button>
-  <button class="tb" data-btn="tDash">翻滾</button>
-  <button class="tb" data-btn="tUse">光種</button>
-  <button class="tb" data-btn="tMap">地圖</button>
-  <button class="tb" data-btn="tPause">暫停</button>
+  <button id="mapHit" data-btn="tMap" aria-label="打開地圖"><svg viewBox="0 0 24 24"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z M9 4v13.5 M15 6.5V20"/></svg></button>
+  <button class="tb sm" data-btn="tPause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+  <div id="pad">
+    <button class="tb use" data-btn="tUse" aria-label="種下光種"><svg viewBox="0 0 24 24"><path d="M12 21v-7.5M12 13.5c0-4.6 3-7.5 8-7.5 0 5-3.2 7.5-8 7.5zM12 15.5c0-3.4-2.3-5.5-6.5-5.5 0 3.8 2.3 5.5 6.5 5.5z"/></svg><span id="useCost">光種</span></button>
+    <button class="tb dash" data-btn="tDash" aria-label="翻滾"><i></i><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/></svg><span>翻滾</span></button>
+    <button class="tb jump" data-btn="tJump" aria-label="跳躍"><svg viewBox="0 0 24 24"><path d="M6 13l6-6 6 6M6 19l6-6 6 6"/></svg><span>跳</span></button>
+    <button class="tb atk" data-btn="tAtk" aria-label="揮劍"><svg viewBox="0 0 24 24"><path d="M20 4l-1 4.5-9 9-3.5-3.5 9-9z M5 12.5l6.5 6.5 M7.6 16.4 4 20"/></svg><span>揮劍</span></button>
+  </div>
 </div>
 
 <section id="title" class="screen">
@@ -201,7 +242,7 @@ body.touch #hint{display:none}
       <div><kbd>E</kbd></div><span>在暗霧邊緣種下光種，點亮新區域</span>
       <div><kbd>M</kbd><kbd>Esc</kbd></div><span>探索地圖、暫停</span>
     </div>
-    <p class="touchonly">左半邊拖曳移動，右半邊拖曳轉視角；右下角按鈕揮劍、跳、翻滾與種下光種。</p>
+    <p class="touchonly">左半邊拖曳移動，右半邊拖曳轉視角；右下角揮劍、跳、翻滾。走到暗霧邊緣時會出現綠色的「光種」按鈕，點小地圖可以打開大地圖。</p>
     <ul class="tips">
       <li>打倒暗影生物、擊碎藍色水晶、穿過螢火蟲群都能得到螢光</li>
       <li>暗靈丟出的紫色暗球，用劍可以打回去</li>
@@ -217,6 +258,7 @@ body.touch #hint{display:none}
     <div class="btns">
       <button id="resumeBtn" class="btn main">回到森林</button>
       <button id="muteBtn" class="btn">音效：開</button>
+      <button id="brBtn" class="btn">亮度：標準</button>
       <button id="qBtn" class="btn">畫質：高</button>
       <button id="titleBtn" class="btn">回標題</button>
     </div>
