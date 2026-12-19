@@ -222,6 +222,7 @@ function setupWorld(seed, data) {
   cam.dist = prefs.dist; cam.pitch = prefs.pitch; cam.yaw = Math.PI * 0.15;
   cam.target.set(player.pos.x, player.pos.y + 1.4, player.pos.z);
   $('seedTxt').textContent = String(G.seed);
+  enemies.prewarm(renderer, camera);
 }
 
 // 在區塊裡補足怪物
@@ -255,6 +256,7 @@ function tryUnlock(f) {
     return;
   }
   player.energy -= f.cost; G.unlocks++;
+  player.plant();
   sfx.unlock(); G.shake = Math.max(G.shake, 0.25);
   const ch = world.unlock(f.cx, f.cz, true);
   // 在玩家正前方、新區塊內找一塊空地種下光樹
